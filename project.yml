@@ -56,6 +56,8 @@ targets:
         # Builds "Mac Update Manager.app"; the Swift module keeps a name without spaces.
         PRODUCT_NAME: Mac Update Manager
         PRODUCT_MODULE_NAME: MacUpdateManager
+        # Rendered from Design/AppIcon.svg by scripts/make-icon.sh.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_HARDENED_RUNTIME: YES
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_IDENTITY: $(MUM_CODE_SIGN_IDENTITY)

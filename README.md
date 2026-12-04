@@ -33,6 +33,7 @@ Apple's own apps (Safari, Utilities) are marked "Updated with macOS".
 | `Packages/UpdateKit/Sources/mum` | `mum`, a command-line front end for the same checks, built into the app at `Contents/Helpers/mum`. |
 | `MacUpdateManager/` | The SwiftUI app (macOS 14+). |
 | `project.yml` | XcodeGen project definition. |
+| `Design/AppIcon.svg` | The app icon. `scripts/make-icon.sh` renders it into the asset catalog. |
 
 ## Building
 

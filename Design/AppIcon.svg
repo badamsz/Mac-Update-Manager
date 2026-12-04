@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- Background: deep indigo to electric blue to cyan -->
+    <linearGradient id="bg" x1="0.15" y1="0.05" x2="0.85" y2="0.95">
+      <stop offset="0" stop-color="#3B1FA8"/>
+      <stop offset="0.55" stop-color="#1F5EEA"/>
+      <stop offset="1" stop-color="#18C6E8"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.3" cy="0.18" r="0.75">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.45"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.05"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.15"/>
+    </linearGradient>
+    <!-- Arrow on the front tile, in the background's colours -->
+    <linearGradient id="arrow" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#1F5EEA"/>
+      <stop offset="1" stop-color="#18C6E8"/>
+    </linearGradient>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E6EEFF"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#0B0A3A" flood-opacity="0.35"/>
+    </filter>
+    <filter id="iconShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000000" flood-opacity="0.28"/>
+    </filter>
+    <clipPath id="squircle">
+      <path id="sq" d="M 285 100 H 739 C 841 100 924 183 924 285 V 739 C 924 841 841 924 739 924 H 285 C 183 924 100 841 100 739 V 285 C 100 183 183 100 285 100 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Squircle body on the macOS 824-point grid -->
+  <g filter="url(#iconShadow)">
+    <path d="M 285 100 H 739 C 841 100 924 183 924 285 V 739 C 924 841 841 924 739 924 H 285 C 183 924 100 841 100 739 V 285 C 100 183 183 100 285 100 Z" fill="url(#bg)"/>
+  </g>
+  <g clip-path="url(#squircle)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#glow)"/>
+    <!-- Faint concentric orbits -->
+    <circle cx="512" cy="512" r="372" fill="none" stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="2"/>
+    <circle cx="512" cy="512" r="420" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="2"/>
+  </g>
+  <path d="M 285 100 H 739 C 841 100 924 183 924 285 V 739 C 924 841 841 924 739 924 H 285 C 183 924 100 841 100 739 V 285 C 100 183 183 100 285 100 Z"
+        fill="none" stroke="url(#rim)" stroke-width="4"/>
+
+  <!-- Update ring: two arcs chasing each other. Each arc and its arrowhead
+       are one group, so the overlap does not show through. -->
+  <g filter="url(#shadow)">
+    <g opacity="1">
+      <path d="M 265.5 397.0 A 272 272 0 0 1 714.1 330.0" fill="none" stroke="#FFFFFF" stroke-width="54"/>
+      <path d="M 775.7 398.4 L 756.3 281.2 L 661.2 366.9 Z" fill="#FFFFFF"/>
+    </g>
+    <g opacity="0.78">
+      <path d="M 758.5 627.0 A 272 272 0 0 1 309.9 694.0" fill="none" stroke="#FFFFFF" stroke-width="54"/>
+      <path d="M 248.3 625.6 L 267.7 742.8 L 362.8 657.1 Z" fill="#FFFFFF"/>
+    </g>
+  </g>
+
+  <!-- App tiles: two behind, one in front carrying the up arrow -->
+  <g filter="url(#shadow)">
+    <rect x="398" y="352" width="196" height="196" rx="50" fill="#FFFFFF" fill-opacity="0.28" transform="rotate(-12 496 450)"/>
+    <rect x="430" y="380" width="196" height="196" rx="50" fill="#FFFFFF" fill-opacity="0.45" transform="rotate(6 528 478)"/>
+    <rect x="404" y="404" width="216" height="216" rx="56" fill="url(#tile)"/>
+  </g>
+  <!-- Up arrow -->
+  <path d="M512 448 L 572 516 L 534 516 L 534 576 L 490 576 L 490 516 L 452 516 Z"
+        fill="url(#arrow)" stroke="url(#arrow)" stroke-width="10" stroke-linejoin="round"/>
+</svg>

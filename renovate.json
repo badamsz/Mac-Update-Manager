@@ -1,0 +1,54 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigestsToSemver",
+    ":dependencyDashboard",
+    ":semanticCommitsDisabled"
+  ],
+  "timezone": "America/New_York",
+  "schedule": ["before 9am on monday"],
+  "prConcurrentLimit": 5,
+  "labels": ["dependencies"],
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "labels": ["dependencies", "security"],
+    "schedule": ["at any time"]
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The winget-go commit the bundled helper is built from (scripts/build-winget-go.sh). Follows winget-go's main branch.",
+      "managerFilePatterns": ["/^Config/winget-go\\.ref$/"],
+      "matchStrings": ["^(?<currentDigest>[0-9a-f]{40})\\s*$"],
+      "depNameTemplate": "winget-go",
+      "packageNameTemplate": "https://github.com/badamsz/winget-go",
+      "datasourceTemplate": "git-refs",
+      "currentValueTemplate": "main"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "GitHub Actions: one weekly pull request.",
+      "matchManagers": ["github-actions"],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "description": "Swift packages (none yet): minor and patch grouped.",
+      "matchManagers": ["swift", "xcodegen"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "Swift packages"
+    },
+    {
+      "description": "Major updates need approval on the Dependency Dashboard.",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "winget-go helper: its own pull request, so CI builds and bundles the new helper before it lands.",
+      "matchDepNames": ["winget-go"],
+      "groupName": "winget-go helper",
+      "labels": ["dependencies", "winget-go"]
+    }
+  ]
+}

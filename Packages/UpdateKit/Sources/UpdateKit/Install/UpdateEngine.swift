@@ -145,16 +145,50 @@ public struct UpdateEngine: Sendable {
 
     private func brewUpgrade(_ plan: UpdatePlan, token: String) async throws -> InstallOutcome {
         guard let brewPath else { throw InstallError.needsManual("Homebrew is not installed.") }
-        do {
-            _ = try await run(brewPath, ["upgrade", "--cask", token], environment: ["HOMEBREW_NO_ANALYTICS": "1", "HOMEBREW_NO_ENV_HINTS": "1"], timeout: 1800)
-        } catch {
-            let text = error.localizedDescription
-            if text.contains("sudo") || text.contains("password") {
-                throw InstallError.commandFailed("Homebrew needs an administrator password for \(token). Run `brew upgrade --cask \(token)` in Terminal.")
+        let env = ["HOMEBREW_NO_ANALYTICS": "1", "HOMEBREW_NO_ENV_HINTS": "1"]
+        func brew(_ verb: String) async throws {
+            do {
+                _ = try await run(brewPath, [verb, "--cask", token], environment: env, timeout: 1800)
+            } catch {
+                let text = error.localizedDescription
+                if text.contains("sudo") || text.contains("password") {
+                    throw InstallError.commandFailed("Homebrew needs an administrator password for \(token). Run `brew \(verb) --cask \(token)` in Terminal.")
+                }
+                throw error
             }
-            throw error
         }
-        return InstallOutcome(entry: entry(plan, method: "brew upgrade --cask \(token)"), message: "Updated with Homebrew.")
+        try await brew("upgrade")
+        guard Self.unchanged(plan.app) else {
+            return InstallOutcome(entry: entry(plan, method: "brew upgrade --cask \(token)"), message: "Updated with Homebrew.")
+        }
+
+        // Homebrew already lists the new version but the app on disk is the
+        // old one (restored, or replaced by hand), so `upgrade` did nothing.
+        try await brew("reinstall")
+        var notes = ["Homebrew already listed the new version, so it was reinstalled."]
+        var trashed: String?
+        if Self.unchanged(plan.app) {
+            // Homebrew installed under another name; the old copy is stale.
+            var result: NSURL?
+            if (try? FileManager.default.trashItem(at: URL(fileURLWithPath: plan.app.path), resultingItemURL: &result)) != nil {
+                trashed = (result as URL?)?.path
+                notes.append("The old copy at \(plan.app.path) is in the Trash.")
+            } else {
+                notes.append("The old copy at \(plan.app.path) is still there; delete it once you've checked the new one.")
+            }
+        }
+        var record = entry(plan, method: "brew reinstall --cask \(token)", notes: notes)
+        // Not restorable: the new copy lives where Homebrew put it.
+        record.notes += trashed.map { ["Previous version: \($0)"] } ?? []
+        return InstallOutcome(entry: record, message: "Reinstalled with Homebrew. " + notes.dropFirst().joined(separator: " "))
+    }
+
+    /// True when the bundle at the app's path is still the version that was
+    /// there before (or is gone).
+    static func unchanged(_ app: InstalledApp) -> Bool {
+        guard let now = InventoryScanner(searchRoots: [], caskroomRoots: [], readsTeamIdentifiers: false)
+            .readApp(at: URL(fileURLWithPath: app.path)) else { return false }
+        return now.shortVersion == app.shortVersion && now.buildVersion == app.buildVersion
     }
 
     // MARK: Download installs
@@ -203,10 +237,12 @@ public struct UpdateEngine: Sendable {
         }
 
         var notes: [String] = []
+        var adopted: String?
         if let token = plan.adoptCask, let brewPath {
             progress(.adopting)
             do {
                 _ = try await run(brewPath, ["install", "--cask", "--adopt", token], environment: HomebrewFormulae.quietBrew, timeout: 600)
+                adopted = token
                 notes.append("Adopted into Homebrew as \(token).")
             } catch {
                 notes.append("Not adopted into Homebrew: \(error.localizedDescription)")
@@ -214,6 +250,7 @@ public struct UpdateEngine: Sendable {
         }
         let message = "Updated to \(plan.targetVersion). The previous version is in the Trash." + (notes.isEmpty ? "" : " " + notes.joined(separator: " "))
         var record = entry(plan, method: "Download from \(spec.source.displayName) (\(spec.verification))", trashed: trashed, notes: notes)
+        record.adoptedCask = adopted
         if destination != plan.app.path {
             record.appPath = destination
             record.previousPath = plan.app.path
@@ -423,7 +460,8 @@ public struct UpdateEngine: Sendable {
 
     /// Puts the previous version back from the Trash; the newer one goes to
     /// the Trash in its place.
-    public func restore(_ entry: HistoryEntry) async throws {
+    @discardableResult
+    public func restore(_ entry: HistoryEntry) async throws -> String {
         guard let trashedPath = entry.trashedPath, FileManager.default.fileExists(atPath: trashedPath) else {
             throw InstallError.commandFailed("The previous version is no longer in the Trash.")
         }
@@ -443,6 +481,30 @@ public struct UpdateEngine: Sendable {
         if let i = history.entries.firstIndex(where: { $0.id == entry.id }) {
             history.entries[i].restored = true
             try? history.save(to: historyURL)
+        }
+        var message = "Restored \(entry.appName) \(entry.fromVersion). Version \(entry.toVersion) is in the Trash."
+        if let token = entry.adoptedCask {
+            message += " " + (await forgetCask(token))
+        }
+        return message
+    }
+
+    /// Removes Homebrew's install record for a cask (its Caskroom folder,
+    /// moved to the Trash) without touching the app. `brew uninstall` would
+    /// delete the app that was just put back.
+    private func forgetCask(_ token: String) async -> String {
+        guard let brewPath,
+              let output = try? await run(brewPath, ["--caskroom"], environment: HomebrewFormulae.quietBrew, timeout: 60)
+        else { return "Homebrew still lists \(token); run `brew uninstall --cask \(token)` only after moving the app aside." }
+        let caskroom = String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !caskroom.isEmpty, !token.contains("/"), !token.contains("..") else { return "" }
+        let record = URL(fileURLWithPath: caskroom).appendingPathComponent(token, isDirectory: true)
+        guard FileManager.default.fileExists(atPath: record.path) else { return "" }
+        do {
+            try FileManager.default.trashItem(at: record, resultingItemURL: nil)
+            return "Homebrew no longer manages it (its \(token) record is in the Trash)."
+        } catch {
+            return "Homebrew still lists \(token): \(error.localizedDescription)"
         }
     }
 

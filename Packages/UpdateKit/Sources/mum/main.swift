@@ -192,8 +192,7 @@ case "restore":
     }
     let entry = history.entries[n - 1]
     do {
-        try await UpdateEngine().restore(entry)
-        print("Restored \(entry.appName) \(entry.fromVersion). Version \(entry.toVersion) is in the Trash.")
+        print(try await UpdateEngine().restore(entry))
     } catch {
         FileHandle.standardError.write(Data("mum: \(error.localizedDescription)\n".utf8))
         exit(1)

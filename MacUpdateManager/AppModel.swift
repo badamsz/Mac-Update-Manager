@@ -206,7 +206,7 @@ final class AppModel {
 
     func restore(_ entry: HistoryEntry) async {
         do {
-            try await engine.restore(entry)
+            alertMessage = try await engine.restore(entry)
         } catch {
             alertMessage = "Could not restore \(entry.appName): \(error.localizedDescription)"
         }

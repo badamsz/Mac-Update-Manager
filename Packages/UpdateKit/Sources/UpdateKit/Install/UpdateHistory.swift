@@ -19,6 +19,9 @@ public struct HistoryEntry: Codable, Sendable, Hashable, Identifiable {
     /// Where the previous version was, when the update renamed the bundle
     /// ("TigerVNC Viewer 1.15.0.app" → "… 1.16.2.app"). Nil means `appPath`.
     public var previousPath: String?
+    /// The Homebrew cask this update adopted the app into; Restore removes
+    /// that record again so Homebrew doesn't claim the older version.
+    public var adoptedCask: String?
 
     public init(id: UUID = UUID(), date: Date = Date(), appName: String, bundleIdentifier: String?, appPath: String,
                 fromVersion: String, toVersion: String, method: String, trashedPath: String? = nil,

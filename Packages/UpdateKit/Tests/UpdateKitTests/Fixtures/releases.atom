@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xml:lang="en-US">
+  <id>tag:github.com,2008:https://github.com/bitwarden/clients/releases</id>
+  <link type="text/html" rel="alternate" href="https://github.com/bitwarden/clients/releases"/>
+  <link type="application/atom+xml" rel="self" href="https://github.com/bitwarden/clients/releases.atom"/>
+  <title>Release notes from clients</title>
+  <updated>2026-12-03T18:00:00Z</updated>
+  <entry>
+    <id>tag:github.com,2008:Repository/53538899/browser-v2026.12.0</id>
+    <updated>2026-12-03T18:00:00Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/bitwarden/clients/releases/tag/browser-v2026.12.0"/>
+    <title>Browser Extension v2026.12.0</title>
+    <content type="html">&lt;p&gt;Notes&lt;/p&gt;</content>
+    <author><name>bitwarden-devops-bot</name></author>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/53538899/desktop-v2026.12.0-beta.1</id>
+    <updated>2026-12-02T18:00:00Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/bitwarden/clients/releases/tag/desktop-v2026.12.0-beta.1"/>
+    <title>Desktop v2026.12.0 beta 1</title>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/53538899/desktop-v2026.11.1</id>
+    <updated>2026-11-20T18:00:00Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/bitwarden/clients/releases/tag/desktop-v2026.11.1"/>
+    <title>Desktop v2026.11.1</title>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/53538899/cli-v2026.11.2</id>
+    <updated>2026-11-18T18:00:00Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/bitwarden/clients/releases/tag/cli-v2026.11.2"/>
+    <title>CLI v2026.11.2</title>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/53538899/nightly</id>
+    <updated>2026-11-17T18:00:00Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/bitwarden/clients/releases/tag/nightly"/>
+    <title>Nightly</title>
+  </entry>
+</feed>

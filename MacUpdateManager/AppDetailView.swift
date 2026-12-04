@@ -4,6 +4,7 @@ import UpdateKit
 
 /// Everything known about one app: its own details and each source's answer.
 struct AppDetailView: View {
+    @Environment(AppModel.self) private var model
     let result: AppCheckResult
 
     var body: some View {
@@ -12,6 +13,9 @@ struct AppDetailView: View {
                 header
                 verdict
                 if !result.candidates.isEmpty { sources }
+                if !result.rejected.isEmpty { rejected }
+                AppSettingsView(app: result.app)
+                    .id(result.app.id)
                 details
             }
             .padding(16)
@@ -58,8 +62,25 @@ struct AppDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Sources").font(.headline)
             ForEach(Array(result.candidates.enumerated()), id: \.offset) { index, candidate in
-                CandidateRow(candidate: candidate, isBest: candidate == result.best)
+                CandidateRow(candidate: candidate, isBest: candidate == result.best, app: result.app)
                 if index < result.candidates.count - 1 { Divider() }
+            }
+        }
+    }
+
+    private var rejected: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Rejected").font(.headline)
+            ForEach(Array(result.rejected.enumerated()), id: \.offset) { _, candidate in
+                HStack {
+                    Text("\(candidate.source.displayName) \(candidate.identifier ?? "")")
+                        .foregroundStyle(.secondary)
+                        .strikethrough()
+                    Spacer()
+                    Button("Undo") { model.undoReject(candidate, for: result.app) }
+                        .buttonStyle(.link)
+                }
+                .font(.callout)
             }
         }
     }
@@ -95,8 +116,10 @@ struct AppDetailView: View {
 }
 
 private struct CandidateRow: View {
+    @Environment(AppModel.self) private var model
     let candidate: VersionCandidate
     let isBest: Bool
+    let app: InstalledApp
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -114,9 +137,21 @@ private struct CandidateRow: View {
             Text(detailText).font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 12) {
                 if let url = candidate.releaseNotesURL { Link("Release notes", destination: url) }
-                if let url = candidate.pageURL { Link("Web page", destination: url) }
+                if let url = candidate.pageURL, url != candidate.releaseNotesURL { Link("Web page", destination: url) }
+                Spacer()
+                // Matches the app made itself (its own feed or receipt)
+                // need no review.
+                if candidate.matchStrength < .embedded {
+                    if candidate.matchStrength <= .name {
+                        Button("Confirm") { model.confirm(candidate, for: app) }
+                            .help("This is the right app; trust this source.")
+                    }
+                    Button("Not This App") { model.reject(candidate, for: app) }
+                        .help("Ignore this source for this app.")
+                }
             }
             .font(.caption)
+            .buttonStyle(.link)
         }
     }
 
@@ -148,7 +183,7 @@ struct StatusLabel: View {
         case .updateAvailable: .accentColor
         case .possiblyNewer: .orange
         case .upToDate: .green
-        case .unknown, .unsupported, .system: .secondary
+        case .unknown, .unsupported, .system, .ignored: .secondary
         }
     }
 }
@@ -185,5 +220,66 @@ struct AppIcon: View {
             .resizable()
             .interpolation(.high)
             .frame(width: size, height: size)
+    }
+}
+
+/// The user's choices for one app: ignore, beta releases, and where to look.
+private struct AppSettingsView: View {
+    @Environment(AppModel.self) private var model
+    let app: InstalledApp
+
+    @State private var github = ""
+    @State private var tagPrefix = ""
+    @State private var cask = ""
+
+    var body: some View {
+        let pref = model.preference(for: app)
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Settings for This App").font(.headline)
+            Toggle("Ignore this app", isOn: Binding(
+                get: { pref.ignored },
+                set: { model.setIgnored($0, for: app) }
+            ))
+            Toggle("Include beta releases", isOn: Binding(
+                get: { pref.channels.contains("beta") },
+                set: { model.setBetaChannel($0, for: app) }
+            ))
+            .help("Follow the beta channel where a source has one: Sparkle channels, electron-updater beta feeds, GitHub pre-releases and Homebrew @beta casks.")
+
+            DisclosureGroup("Sources") {
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 6) {
+                    GridRow {
+                        Text("GitHub").foregroundStyle(.secondary)
+                        TextField("owner/repo", text: $github)
+                    }
+                    GridRow {
+                        Text("Tag prefix").foregroundStyle(.secondary)
+                        TextField("e.g. desktop-v", text: $tagPrefix)
+                    }
+                    GridRow {
+                        Text("Homebrew cask").foregroundStyle(.secondary)
+                        TextField("token", text: $cask)
+                    }
+                }
+                .textFieldStyle(.roundedBorder)
+                HStack {
+                    Spacer()
+                    Button("Save and Check") {
+                        model.setMappings(github: github, tagPrefix: tagPrefix, cask: cask, for: app)
+                    }
+                    .disabled(!changed(pref))
+                }
+            }
+            .font(.callout)
+        }
+        .onAppear {
+            github = pref.githubRepository ?? ""
+            tagPrefix = pref.githubTagPrefix ?? ""
+            cask = pref.caskToken ?? ""
+        }
+    }
+
+    private func changed(_ pref: AppPreference) -> Bool {
+        github != (pref.githubRepository ?? "") || tagPrefix != (pref.githubTagPrefix ?? "") || cask != (pref.caskToken ?? "")
     }
 }

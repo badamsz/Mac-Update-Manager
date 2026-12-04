@@ -1,0 +1,112 @@
+import Foundation
+
+/// Apps published on GitHub Releases. The repository comes from, in order:
+/// the user's mapping, the app's electron-updater config, or the Homebrew
+/// cask's download URL or homepage.
+public struct GitHubProvider: UpdateProvider {
+    public let source = UpdateSource.github
+    public let cache: CachedFetcher
+    public let store: CaskCatalogStore?
+    public let preferences: Preferences
+    public let maxConcurrentRequests: Int
+
+    public init(cache: CachedFetcher, store: CaskCatalogStore?, preferences: Preferences = Preferences(), maxConcurrentRequests: Int = 6) {
+        self.cache = cache
+        self.store = store
+        self.preferences = preferences
+        self.maxConcurrentRequests = maxConcurrentRequests
+    }
+
+    public func check(_ inventory: Inventory) async -> ProviderReport {
+        var report = ProviderReport()
+        let catalog = try? await store?.catalog()
+        let caskMatcher = catalog.map { HomebrewCaskProvider(catalog: $0, channels: preferences.channels) }
+
+        var hints: [(InstalledApp, RepositoryHint)] = []
+        for app in inventory.apps where !app.isAppleSystemApp && !app.isAppStoreApp {
+            if let hint = self.hint(for: app, catalog: catalog, matcher: caskMatcher, installed: inventory.installedCaskTokens) {
+                hints.append((app, hint))
+            }
+        }
+
+        // One request per repository, however many apps share it.
+        let repositories = Array(Set(hints.map(\.1.repository))).sorted()
+        var feeds: [String: Result<GitHubReleaseFeed, Error>] = [:]
+        await withTaskGroup(of: (String, Result<GitHubReleaseFeed, Error>).self) { group in
+            var queue = repositories.makeIterator()
+            func next() {
+                guard let repo = queue.next() else { return }
+                group.addTask { (repo, await self.feed(repo)) }
+            }
+            for _ in 0..<maxConcurrentRequests { next() }
+            while let (repo, result) = await group.next() {
+                feeds[repo] = result
+                next()
+            }
+        }
+
+        for (app, hint) in hints {
+            switch feeds[hint.repository] {
+            case let .success(feed)?:
+                let beta = !preferences[app].channels.isDisjoint(with: ["beta", "prerelease", "alpha"])
+                guard let release = feed.newest(tagPrefix: hint.tagPrefix, includePrereleases: beta),
+                      let version = release.version
+                else {
+                    report.issues.append(SourceIssue(source: .github, message: "\(hint.repository) has no recent release\(hint.tagPrefix.map { " tagged \($0)…" } ?? "")", appID: app.id))
+                    continue
+                }
+                report.add(VersionCandidate(
+                    source: .github,
+                    version: version,
+                    matchStrength: hint.strength,
+                    identifier: hint.repository,
+                    pageURL: release.url,
+                    releaseNotesURL: release.url,
+                    channel: AppVersion(version)?.isPrerelease == true ? "prerelease" : nil
+                ), for: app)
+            case let .failure(error)?:
+                report.issues.append(SourceIssue(source: .github, message: "\(hint.repository): \(error.localizedDescription)", appID: app.id))
+            case nil:
+                break
+            }
+        }
+        return report
+    }
+
+    /// Where this app is published on GitHub, if anywhere we can tell.
+    func hint(for app: InstalledApp, catalog: HomebrewCaskCatalog?, matcher: HomebrewCaskProvider?, installed: Set<String>) -> RepositoryHint? {
+        let pref = preferences[app]
+        if let repo = pref.githubRepository, repo.contains("/") {
+            return RepositoryHint(repository: repo, tagPrefix: pref.githubTagPrefix, strength: .verified, origin: "your mapping")
+        }
+        if app.hasElectronUpdater {
+            let configURL = URL(fileURLWithPath: app.path).appendingPathComponent("Contents/Resources/app-update.yml")
+            if let text = try? String(contentsOf: configURL, encoding: .utf8),
+               let repo = ElectronProvider.config(SimpleYAML(text))?.githubRepository {
+                return RepositoryHint(repository: repo, tagPrefix: nil, strength: .embedded, origin: "app-update.yml")
+            }
+        }
+        if let catalog, let matcher, let (cask, strength) = matcher.match(app, in: catalog, installed: installed) {
+            if let found = RepositoryHint.parse(cask.url) {
+                return RepositoryHint(repository: found.repository, tagPrefix: found.tagPrefix, strength: strength, origin: "cask \(cask.token)")
+            }
+            if let found = RepositoryHint.parse(cask.homepage) {
+                return RepositoryHint(repository: found.repository, tagPrefix: nil, strength: strength, origin: "cask \(cask.token) homepage")
+            }
+        }
+        return nil
+    }
+
+    private func feed(_ repository: String) async -> Result<GitHubReleaseFeed, Error> {
+        guard let url = URL(string: "https://github.com/\(repository)/releases.atom") else {
+            return .failure(URLError(.badURL))
+        }
+        do {
+            let name = "github-" + repository.replacingOccurrences(of: "/", with: "--") + ".atom"
+            let (data, _) = try await cache.data(from: url, name: name)
+            return .success(try GitHubReleaseFeed(data: data))
+        } catch {
+            return .failure(error)
+        }
+    }
+}

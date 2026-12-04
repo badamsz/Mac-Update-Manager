@@ -12,6 +12,8 @@ public enum UpdateStatus: String, Codable, Sendable, CaseIterable {
     case unsupported
     /// Apple's own apps, updated with macOS.
     case system
+    /// The user chose to ignore this app.
+    case ignored
 
     public var displayName: String {
         switch self {
@@ -21,6 +23,7 @@ public enum UpdateStatus: String, Codable, Sendable, CaseIterable {
         case .unknown: "Unknown"
         case .unsupported: "Unsupported"
         case .system: "Updated with macOS"
+        case .ignored: "Ignored"
         }
     }
 }
@@ -53,6 +56,8 @@ public struct AppCheckResult: Identifiable, Sendable, Codable {
     public var confidence: Confidence
     /// One or two sentences on why, shown in the detail view.
     public var explanation: String
+    /// Matches the user rejected for this app, kept so they can be undone.
+    public var rejected: [VersionCandidate] = []
 
     public init(
         app: InstalledApp,
@@ -71,6 +76,13 @@ public struct AppCheckResult: Identifiable, Sendable, Codable {
     }
 
     public var availableVersion: String? { best?.version }
+
+    /// Matches worth a look: the answer came from an app-name match or a
+    /// guess that the user has not confirmed.
+    public var needsReview: Bool {
+        guard status != .ignored, let best else { return false }
+        return best.matchStrength <= .name
+    }
 }
 
 /// A Homebrew formula (command-line tool).

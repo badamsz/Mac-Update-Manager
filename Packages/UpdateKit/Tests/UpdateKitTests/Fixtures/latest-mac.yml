@@ -1,0 +1,16 @@
+version: 8.37.0
+files:
+  - url: signal-desktop-mac-x64-8.37.0.zip
+    sha512: X64SHA==
+    size: 152971471
+  - url: signal-desktop-mac-arm64-8.37.0.zip
+    sha512: ARMSHA==
+    size: 145701220
+  - url: signal-desktop-mac-universal-8.37.0.dmg
+    sha512: UNISHA==
+    size: 269501744
+path: signal-desktop-mac-x64-8.37.0.zip
+sha512: X64SHA==
+vendor:
+  minOSVersion: 22.1.0
+releaseDate: '2026-12-03T02:41:45.854Z'

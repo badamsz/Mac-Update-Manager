@@ -79,6 +79,8 @@ public struct VersionCandidate: Hashable, Sendable, Codable {
     public var releaseNotes: String?
     /// SHA-256 of the download, when the source publishes one.
     public var sha256: String?
+    /// SHA-512 (base64) of the download, as electron-updater publishes it.
+    public var sha512: String?
     /// The source says the app updates itself (Homebrew `auto_updates`).
     public var selfUpdating: Bool
     /// The release channel, nil for stable.
@@ -95,6 +97,7 @@ public struct VersionCandidate: Hashable, Sendable, Codable {
         releaseNotesURL: URL? = nil,
         releaseNotes: String? = nil,
         sha256: String? = nil,
+        sha512: String? = nil,
         selfUpdating: Bool = false,
         channel: String? = nil
     ) {
@@ -108,9 +111,14 @@ public struct VersionCandidate: Hashable, Sendable, Codable {
         self.releaseNotesURL = releaseNotesURL
         self.releaseNotes = releaseNotes
         self.sha256 = sha256
+        self.sha512 = sha512
         self.selfUpdating = selfUpdating
         self.channel = channel
     }
 
     public var parsedVersion: AppVersion? { AppVersion(version) }
+
+    /// Identifies this source's match for an app, for confirm/reject
+    /// preferences: "homebrewCask:firefox", "github:owner/repo".
+    public var matchKey: String { "\(source.rawValue):\(identifier ?? "")" }
 }

@@ -5,30 +5,28 @@ public struct HomebrewCaskProvider: UpdateProvider {
     public static let catalogURL = URL(string: "https://formulae.brew.sh/api/cask.json")!
 
     public let source = UpdateSource.homebrewCask
-    private let loadCatalog: @Sendable () async throws -> HomebrewCaskCatalog
+    public let store: CaskCatalogStore
+    public let preferences: Preferences
     /// Bundle IDs whose user opted into a cask variant channel ("beta",
     /// "nightly", "devel"), matching `token@channel`.
-    public let channels: [String: Set<String>]
+    public var channels: [String: Set<String>] { preferences.channels }
 
-    public init(cache: CachedFetcher, channels: [String: Set<String>] = [:]) {
-        loadCatalog = {
-            let (data, _) = try await cache.data(from: Self.catalogURL, name: "homebrew-cask.json")
-            return try HomebrewCaskCatalog(data: data)
-        }
-        self.channels = channels
+    public init(store: CaskCatalogStore, preferences: Preferences = Preferences()) {
+        self.store = store
+        self.preferences = preferences
     }
 
     /// For tests and for callers that already hold a catalog.
     public init(catalog: HomebrewCaskCatalog, channels: [String: Set<String>] = [:]) {
-        loadCatalog = { catalog }
-        self.channels = channels
+        store = CaskCatalogStore(catalog: catalog)
+        preferences = Preferences(apps: channels.mapValues { var p = AppPreference(); p.channels = $0; return p })
     }
 
     public func check(_ inventory: Inventory) async -> ProviderReport {
         var report = ProviderReport()
         let catalog: HomebrewCaskCatalog
         do {
-            catalog = try await loadCatalog()
+            catalog = try await store.catalog()
         } catch {
             report.issues.append(SourceIssue(source: .homebrewCask, message: "Cask catalog unavailable: \(error.localizedDescription)"))
             return report
@@ -62,6 +60,10 @@ public struct HomebrewCaskProvider: UpdateProvider {
     /// when the user opted into that channel or Homebrew installed that
     /// variant.
     func match(_ app: InstalledApp, in catalog: HomebrewCaskCatalog, installed: Set<String>) -> (HomebrewCaskCatalog.Cask, MatchStrength)? {
+        // A cask the user chose.
+        if let token = preferences[app].caskToken, let chosen = catalog.casks[token] {
+            return (chosen, .verified)
+        }
         let byName = catalog.casks(forAppNamed: app.fileName)
         let byID = app.bundleIdentifier.map { catalog.casks(forBundleID: $0) } ?? []
         let optedIn = app.bundleIdentifier.flatMap { channels[$0] } ?? []

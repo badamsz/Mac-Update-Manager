@@ -13,8 +13,10 @@ struct ContentView: View {
             List(selection: $model.section) {
                 Section("Apps") {
                     sidebarRow(.updates, badge: model.updateCount)
+                    sidebarRow(.review, badge: model.reviewCount)
                     sidebarRow(.all, badge: 0)
                     sidebarRow(.unsupported, badge: model.unsupportedCount)
+                    sidebarRow(.ignored, badge: model.ignoredCount)
                 }
                 Section("Homebrew") {
                     sidebarRow(.tools, badge: model.outdatedToolCount)
@@ -75,6 +77,9 @@ struct ContentView: View {
 
     private var statusFooter: some View {
         VStack(alignment: .leading, spacing: 4) {
+            if let error = model.preferencesError {
+                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            }
             if model.isChecking {
                 Text("Checking…")
             } else if let date = model.lastChecked {
@@ -151,6 +156,9 @@ struct AppsTable: View {
         } else if model.section == .updates {
             ContentUnavailableView("Everything Is Up to Date", systemImage: "checkmark.circle",
                                    description: Text("No source lists a newer version of your apps."))
+        } else if model.section == .review {
+            ContentUnavailableView("Nothing to Review", systemImage: "checkmark.seal",
+                                   description: Text("Every app was matched by its bundle ID, its own feed, or your confirmation."))
         } else {
             ContentUnavailableView("Nothing Here", systemImage: "tray")
         }

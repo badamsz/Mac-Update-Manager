@@ -97,9 +97,16 @@ case "check":
     } else {
         inventory = scanner.scan()
     }
-    let run = await UpdateChecker.standard().check(inventory)
+    let preferences: Preferences
+    do {
+        preferences = try Preferences.load()
+    } catch {
+        FileHandle.standardError.write(Data("mum: cannot read \(Preferences.defaultURL.path): \(error.localizedDescription)\n".utf8))
+        exit(1)
+    }
+    let run = await UpdateChecker.standard(preferences: preferences).check(inventory)
     if json { printJSON(run); exit(0) }
-    let order: [UpdateStatus] = [.updateAvailable, .possiblyNewer, .unknown, .unsupported, .upToDate, .system]
+    let order: [UpdateStatus] = [.updateAvailable, .possiblyNewer, .unknown, .unsupported, .upToDate, .system, .ignored]
     let shown = run.results
         .filter { showAll || [.updateAvailable, .possiblyNewer, .unknown].contains($0.status) }
         .sorted { (order.firstIndex(of: $0.status)!, $0.app.name) < (order.firstIndex(of: $1.status)!, $1.app.name) }
@@ -114,6 +121,7 @@ case "check":
     let labels: [UpdateStatus: String] = [
         .updateAvailable: "with updates", .possiblyNewer: "possibly newer", .unknown: "unknown",
         .unsupported: "unsupported", .upToDate: "up to date", .system: "updated with macOS",
+        .ignored: "ignored",
     ]
     let summary = order.map { "\(run.count($0)) \(labels[$0]!)" }.joined(separator: ", ")
     print("\n\(run.results.count) apps: \(summary)")

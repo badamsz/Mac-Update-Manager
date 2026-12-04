@@ -1,0 +1,5 @@
+{"formulae":[
+ {"name":"jq","desc":"Lightweight and flexible command-line JSON processor","homepage":"https://jqlang.org/","versions":{"stable":"1.8.1"},"revision":0,"installed":[{"version":"1.7.1"}],"pinned":false,"outdated":true},
+ {"name":"git","desc":"Distributed revision control system","homepage":"https://git-scm.com","versions":{"stable":"2.52.0"},"revision":0,"installed":[{"version":"2.52.0"}],"pinned":false,"outdated":false},
+ {"name":"python@3.13","desc":"Interpreted, interactive, object-oriented programming language","homepage":"https://www.python.org/","versions":{"stable":"3.13.9"},"revision":1,"installed":[{"version":"3.13.9"}],"pinned":true,"outdated":true}
+],"casks":[]}

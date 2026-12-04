@@ -1,0 +1,116 @@
+import Foundation
+
+/// Installed Homebrew formulae (command-line tools), read from the local
+/// `brew` so the versions match what Homebrew itself would upgrade to.
+public struct HomebrewFormulae: Sendable {
+    public let brewPath: String?
+
+    public init(brewPath: String? = HomebrewFormulae.findBrew()) {
+        self.brewPath = brewPath
+    }
+
+    public static func findBrew() -> String? {
+        ["/opt/homebrew/bin/brew", "/usr/local/bin/brew", "/home/linuxbrew/.linuxbrew/bin/brew"]
+            .first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+
+    public enum Failure: Error, LocalizedError {
+        case brewMissing
+        case brewFailed(Int32, String)
+
+        public var errorDescription: String? {
+            switch self {
+            case .brewMissing: "Homebrew is not installed."
+            case let .brewFailed(code, message): "brew exited with \(code): \(message)"
+            }
+        }
+    }
+
+    /// Runs `brew info --json=v2 --installed`. Homebrew may refresh its API
+    /// data first, so this can take a few seconds.
+    public func installed() async throws -> [CLIToolResult] {
+        guard let brewPath else { throw Failure.brewMissing }
+        let data = try await Self.run(brewPath, ["info", "--json=v2", "--installed"])
+        return try Self.parse(data)
+    }
+
+    public static func parse(_ data: Data) throws -> [CLIToolResult] {
+        struct Info: Decodable {
+            struct Formula: Decodable {
+                struct Versions: Decodable { let stable: String? }
+                struct Installed: Decodable { let version: String }
+                let name: String
+                let desc: String?
+                let homepage: String?
+                let versions: Versions
+                let revision: Int?
+                let installed: [Installed]
+                let pinned: Bool?
+                let outdated: Bool?
+            }
+            let formulae: [Formula]
+        }
+        let info = try JSONDecoder().decode(Info.self, from: data)
+        return info.formulae.compactMap { f in
+            guard let installed = f.installed.last?.version else { return nil }
+            var latest = f.versions.stable ?? installed
+            if let revision = f.revision, revision > 0 { latest += "_\(revision)" }
+            return CLIToolResult(
+                name: f.name,
+                installedVersion: installed,
+                latestVersion: latest,
+                isOutdated: f.outdated ?? (installed != latest),
+                isPinned: f.pinned ?? false,
+                summary: f.desc,
+                homepage: f.homepage.flatMap { URL(string: $0) }
+            )
+        }.sorted { $0.name < $1.name }
+    }
+
+    static func run(_ executable: String, _ arguments: [String]) async throws -> Data {
+        try await withCheckedThrowingContinuation { continuation in
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: executable)
+            process.arguments = arguments
+            var env = ProcessInfo.processInfo.environment
+            env["HOMEBREW_NO_AUTO_UPDATE"] = "1"
+            env["HOMEBREW_NO_ANALYTICS"] = "1"
+            process.environment = env
+            let out = Pipe(), err = Pipe()
+            process.standardOutput = out
+            process.standardError = err
+            // Read while running so a large JSON can't fill the pipe and stall brew.
+            let collector = OutputCollector()
+            out.fileHandleForReading.readabilityHandler = { handle in collector.append(handle.availableData) }
+            process.terminationHandler = { p in
+                out.fileHandleForReading.readabilityHandler = nil
+                collector.append(out.fileHandleForReading.readDataToEndOfFile())
+                let errText = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                if p.terminationStatus == 0 {
+                    continuation.resume(returning: collector.data)
+                } else {
+                    continuation.resume(throwing: Failure.brewFailed(p.terminationStatus, errText.trimmingCharacters(in: .whitespacesAndNewlines)))
+                }
+            }
+            do {
+                try process.run()
+            } catch {
+                continuation.resume(throwing: error)
+            }
+        }
+    }
+}
+
+private final class OutputCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var buffer = Data()
+
+    func append(_ chunk: Data) {
+        lock.lock(); buffer.append(chunk); lock.unlock()
+    }
+
+    var data: Data {
+        lock.lock(); defer { lock.unlock() }
+        return buffer
+    }
+}

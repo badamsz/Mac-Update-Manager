@@ -1,0 +1,4 @@
+{"resultCount":2,"results":[
+ {"kind":"mac-software","bundleId":"com.example.notes","version":"5.4","trackId":123456,"trackViewUrl":"https://apps.apple.com/us/app/notes/id123456?mt=12","releaseNotes":"Bug fixes."},
+ {"kind":"mac-software","bundleId":"com.example.timer","version":"1.0","trackId":654321,"trackViewUrl":"https://apps.apple.com/us/app/timer/id654321?mt=12"}
+]}

@@ -1,0 +1,91 @@
+# Mac Update Manager
+
+A macOS app that finds the software on your Mac and tells you what has an update, using several sources at once instead of one per app.
+
+Where [Latest](https://github.com/mangerlahn/Latest) only knows Mac App Store and Sparkle apps, Mac Update Manager checks each app against every source that recognises it. A resolver then picks the most trustworthy answer and says how sure it is.
+
+| Source | How an app is recognised | Status |
+| --- | --- | --- |
+| Mac App Store | App Store receipt in the bundle, looked up by bundle ID | Phase 1 |
+| Sparkle | `SUFeedURL` in the app's `Info.plist` | Phase 1 |
+| Homebrew casks | Bundle ID or `.app` name in the cask catalog, or installed by Homebrew | Phase 1 |
+| Homebrew formulae | `brew info --installed` (command-line tools) | Phase 1 |
+| Electron updater | `app-update.yml` in the bundle | Phase 2 |
+| GitHub Releases | Repo from the cask, feed, winget manifest or a manual mapping | Phase 2 |
+| winget catalog | Via a bundled [winget-go](https://github.com/badamsz/winget-go) helper; hints only | Phase 2 |
+
+Phase 1 is read-only: it lists apps, the newest version, the source and a confidence level. Installing updates comes in Phase 3, after matching has proven accurate.
+
+## How it decides
+
+1. **Match.** Each source reports how it recognised the app: from a feed or receipt *in the app*, by *bundle ID* (or because Homebrew installed it), by *app name*, or by a *name guess*.
+2. **Rank.** The strongest match wins. Between equally strong matches, a vendor's own feed beats the App Store, which beats GitHub, then Homebrew, then winget.
+3. **Compare.** Versions are parsed (`v1.2`, `1.2.3,456`, `2.0b3`, `6.0.2 (6020)`) and compared numerically, with pre-releases before releases. Sparkle apps compare build numbers, as Sparkle does.
+4. **Confidence.** High for in-app and bundle-ID matches, medium for app-name matches, low for guesses. It goes up a step when another source agrees, and down a step when a verified source disagrees. A guess alone is only ever "possibly newer".
+
+Apple's own apps (Safari, Utilities) are marked "Updated with macOS".
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `Packages/UpdateKit` | Everything except UI: scanner, sources, version parsing, resolver. Plain Foundation; builds and tests on macOS and Linux. |
+| `Packages/UpdateKit/Sources/mum` | `mum`, a command-line front end for the same checks. |
+| `MacUpdateManager/` | The SwiftUI app (macOS 14+). |
+| `project.yml` | XcodeGen project definition. |
+
+## Building
+
+Requirements: Xcode 16 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
+
+```sh
+cp Config/Local.xcconfig.example Config/Local.xcconfig   # optional: set your team ID
+xcodegen generate
+open MacUpdateManager.xcodeproj
+```
+
+Without `Local.xcconfig` the app is signed ad hoc, which is fine for running it on your own Mac.
+
+### Command line
+
+```sh
+swift run --package-path Packages/UpdateKit mum check          # apps with updates or problems
+swift run --package-path Packages/UpdateKit mum check --all    # every app
+swift run --package-path Packages/UpdateKit mum check --json   # everything, as JSON
+swift run --package-path Packages/UpdateKit mum scan           # just the inventory
+swift run --package-path Packages/UpdateKit mum brew           # outdated formulae
+```
+
+### Tests
+
+```sh
+swift test --package-path Packages/UpdateKit
+```
+
+## Release builds
+
+`.github/workflows/release.yml` builds Release on GitHub's macOS runners.
+
+- Every pull request and push to `main` produces an ad-hoc signed build, attached to the workflow run as an artifact.
+- A tag such as `v0.1.0` (or a manual run) signs with Developer ID and notarizes when the secrets below exist; a tag also publishes a GitHub Release. A tag with a hyphen (`v0.2.0-beta.1`) becomes a pre-release.
+
+Secrets (Settings > Secrets and variables > Actions), the same ones KVM Console uses:
+
+| Secret | What it is |
+| --- | --- |
+| `APPLE_TEAM_ID` | 10-character team ID. |
+| `MACOS_CERTIFICATE_P12_BASE64` | Developer ID Application certificate and key, exported as `.p12`, base64. |
+| `MACOS_CERTIFICATE_PASSWORD` | Password of that `.p12`. |
+| `NOTARY_API_KEY_P8_BASE64` | App Store Connect API key (`.p8`) for notarization, base64. |
+| `NOTARY_API_KEY_ID` | That key's ID. |
+| `NOTARY_API_ISSUER_ID` | The issuer ID shown above the keys list. |
+
+## Data sources
+
+- Homebrew cask catalog: `https://formulae.brew.sh/api/cask.json`, cached and revalidated with `ETag`.
+- Mac App Store: `https://itunes.apple.com/lookup?bundleId=…`.
+- Sparkle: each app's own appcast.
+
+## License
+
+MIT. Written from scratch; no code from Latest (GPL-3.0).

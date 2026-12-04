@@ -1,0 +1,642 @@
+[
+ {
+  "token": "firefox",
+  "name": [
+   "Mozilla Firefox"
+  ],
+  "desc": "Web browser",
+  "homepage": "https://www.mozilla.org/firefox/",
+  "url": "https://download-installer.cdn.mozilla.net/pub/firefox/releases/161.0.1/mac/en-US/Firefox%20161.0.1.dmg",
+  "version": "161.0.1",
+  "sha256": "ca0d765e5c4bbf95015aafedafcbfb3a5dfd610cbf3287d84f84e82812e48956",
+  "artifacts": [
+   {
+    "uninstall": [
+     {
+      "quit": "org.mozilla.firefox"
+     }
+    ]
+   },
+   {
+    "app": [
+     "Firefox.app"
+    ],
+    "target": "/Applications/Firefox.app"
+   },
+   {
+    "command_wrapper": [
+     "firefox",
+     {
+      "executable": "$APPDIR/Firefox.app/Contents/MacOS/firefox"
+     }
+    ],
+    "target": "$HOMEBREW_PREFIX/bin/firefox"
+   },
+   {
+    "zap": [
+     {
+      "trash": [
+       "/Library/Logs/DiagnosticReports/firefox_*",
+       "~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/org.mozilla.firefox.sfl*",
+       "~/Library/Application Support/CrashReporter/firefox_*",
+       "~/Library/Application Support/Firefox",
+       "~/Library/Caches/Firefox",
+       "~/Library/Caches/Mozilla/updates/Applications/Firefox",
+       "~/Library/Caches/org.mozilla.crashreporter",
+       "~/Library/Caches/org.mozilla.firefox",
+       "~/Library/Preferences/org.mozilla.crashreporter.plist",
+       "~/Library/Preferences/org.mozilla.firefox.plist",
+       "~/Library/Saved Application State/org.mozilla.firefox.savedState",
+       "~/Library/WebKit/org.mozilla.firefox"
+      ],
+      "rmdir": [
+       "~/Library/Application Support/Mozilla",
+       "~/Library/Caches/Mozilla",
+       "~/Library/Caches/Mozilla/updates",
+       "~/Library/Caches/Mozilla/updates/Applications"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": true,
+  "deprecated": false,
+  "disabled": false
+ },
+ {
+  "token": "firefox@beta",
+  "name": [
+   "Mozilla Firefox Beta"
+  ],
+  "desc": "Web browser",
+  "homepage": "https://www.mozilla.org/firefox/channel/desktop/#beta",
+  "url": "https://download-installer.cdn.mozilla.net/pub/firefox/releases/162.0b5/mac/en-US/Firefox%20162.0b5.dmg",
+  "version": "162.0b5",
+  "sha256": "ba3efcf5779e5df95774ac965f83ca1d2a08be4c920d546734ed64f2c1259a1d",
+  "artifacts": [
+   {
+    "app": [
+     "Firefox.app"
+    ],
+    "target": "/Applications/Firefox.app"
+   },
+   {
+    "zap": [
+     {
+      "trash": [
+       "/Library/Logs/DiagnosticReports/firefox_*",
+       "~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/org.mozilla.firefox.sfl*",
+       "~/Library/Application Support/CrashReporter/firefox_*",
+       "~/Library/Application Support/Firefox",
+       "~/Library/Caches/Firefox",
+       "~/Library/Caches/Mozilla/updates/Applications/Firefox",
+       "~/Library/Caches/org.mozilla.crashreporter",
+       "~/Library/Caches/org.mozilla.firefox",
+       "~/Library/Preferences/org.mozilla.crashreporter.plist",
+       "~/Library/Preferences/org.mozilla.firefox.plist",
+       "~/Library/Saved Application State/org.mozilla.firefox.savedState",
+       "~/Library/WebKit/org.mozilla.firefox"
+      ],
+      "rmdir": [
+       "~/Library/Application Support/Mozilla",
+       "~/Library/Caches/Mozilla",
+       "~/Library/Caches/Mozilla/updates",
+       "~/Library/Caches/Mozilla/updates/Applications"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": true,
+  "deprecated": false,
+  "disabled": false
+ },
+ {
+  "token": "firefox@developer-edition",
+  "name": [
+   "Mozilla Firefox Developer Edition"
+  ],
+  "desc": "Web browser",
+  "homepage": "https://www.mozilla.org/firefox/developer/",
+  "url": "https://download-installer.cdn.mozilla.net/pub/devedition/releases/162.0b5/mac/en-US/Firefox%20162.0b5.dmg",
+  "version": "162.0b5",
+  "sha256": "8744a0881e28ba5c8601e2c976330fab092c9ec8add7469c2aea46fd27c1812f",
+  "artifacts": [
+   {
+    "app": [
+     "Firefox Developer Edition.app"
+    ],
+    "target": "/Applications/Firefox Developer Edition.app"
+   },
+   {
+    "zap": [
+     {
+      "trash": [
+       "/Library/Logs/DiagnosticReports/firefox_*",
+       "~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/org.mozilla.firefox.sfl*",
+       "~/Library/Application Support/CrashReporter/firefox_*",
+       "~/Library/Application Support/Firefox",
+       "~/Library/Caches/Firefox",
+       "~/Library/Caches/Mozilla/updates/Applications/Firefox",
+       "~/Library/Caches/org.mozilla.firefox",
+       "~/Library/Preferences/org.mozilla.firefox.plist",
+       "~/Library/Preferences/org.mozilla.firefoxdeveloperedition.plist",
+       "~/Library/Saved Application State/org.mozilla.firefox.savedState",
+       "~/Library/WebKit/org.mozilla.firefox"
+      ],
+      "rmdir": [
+       "~/Library/Application Support/Mozilla",
+       "~/Library/Caches/Mozilla",
+       "~/Library/Caches/Mozilla/updates",
+       "~/Library/Caches/Mozilla/updates/Applications"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": true,
+  "deprecated": false,
+  "disabled": false
+ },
+ {
+  "token": "visual-studio-code",
+  "name": [
+   "Microsoft Visual Studio Code",
+   "VS Code"
+  ],
+  "desc": "Open-source code editor",
+  "homepage": "https://code.visualstudio.com/",
+  "url": "https://update.code.visualstudio.com/1.149.0/darwin-arm64/stable",
+  "version": "1.149.0",
+  "sha256": "5e93e551fefb60e6eda2766b5a7e04f856b510bb9d55a9a6783a4a483dba63b0",
+  "artifacts": [
+   {
+    "uninstall": [
+     {
+      "launchctl": "com.microsoft.VSCode.ShipIt",
+      "quit": "com.microsoft.VSCode"
+     }
+    ]
+   },
+   {
+    "app": [
+     "Visual Studio Code.app"
+    ],
+    "target": "/Applications/Visual Studio Code.app"
+   },
+   {
+    "binary": [
+     "$APPDIR/Visual Studio Code.app/Contents/Resources/app/bin/code"
+    ],
+    "target": "$HOMEBREW_PREFIX/bin/code"
+   },
+   {
+    "binary": [
+     "$APPDIR/Visual Studio Code.app/Contents/Resources/app/bin/code-tunnel"
+    ],
+    "target": "$HOMEBREW_PREFIX/bin/code-tunnel"
+   },
+   {
+    "zap": [
+     {
+      "trash": [
+       "~/.vscode",
+       "~/Library/Application Support/Code",
+       "~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/com.microsoft.vscode.sfl*",
+       "~/Library/Caches/com.microsoft.VSCode",
+       "~/Library/Caches/com.microsoft.VSCode.ShipIt",
+       "~/Library/HTTPStorages/com.microsoft.VSCode",
+       "~/Library/Preferences/ByHost/com.microsoft.VSCode.ShipIt.*.plist",
+       "~/Library/Preferences/com.microsoft.VSCode.helper.plist",
+       "~/Library/Preferences/com.microsoft.VSCode.plist",
+       "~/Library/Saved Application State/com.microsoft.VSCode.savedState"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": true,
+  "deprecated": false,
+  "disabled": false
+ },
+ {
+  "token": "iterm2",
+  "name": [
+   "iTerm2"
+  ],
+  "desc": "Terminal emulator as alternative to Apple's Terminal app",
+  "homepage": "https://iterm2.com/",
+  "url": "https://iterm2.com/downloads/stable/iTerm2-3_7_9.zip",
+  "version": "3.7.9",
+  "sha256": "beb96a1089b061c80e030101947aee13d54ba5e4058ad00b82e79633be29d3d2",
+  "artifacts": [
+   {
+    "uninstall": [
+     {
+      "quit": "com.googlecode.iterm2"
+     }
+    ]
+   },
+   {
+    "app": [
+     "iTerm.app"
+    ],
+    "target": "/Applications/iTerm.app"
+   },
+   {
+    "zap": [
+     {
+      "trash": [
+       "~/Library/Application Scripts/com.googlecode.iterm2.iTermFileProvider",
+       "~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/com.googlecode.iterm2.itermai.sfl*",
+       "~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/com.googlecode.iterm2.sfl*",
+       "~/Library/Application Support/iTerm",
+       "~/Library/Application Support/iTerm2",
+       "~/Library/Caches/com.googlecode.iterm2",
+       "~/Library/Containers/com.googlecode.iterm2.iTermFileProvider",
+       "~/Library/Containers/iTermAI",
+       "~/Library/Cookies/com.googlecode.iterm2.binarycookies",
+       "~/Library/HTTPStorages/com.googlecode.iterm2",
+       "~/Library/HTTPStorages/com.googlecode.iterm2.binarycookies",
+       "~/Library/Preferences/com.googlecode.iterm2.plist",
+       "~/Library/Preferences/com.googlecode.iterm2.private.plist",
+       "~/Library/Saved Application State/com.googlecode.iterm2*.savedState",
+       "~/Library/WebKit/com.googlecode.iterm2"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": true,
+  "deprecated": false,
+  "disabled": false
+ },
+ {
+  "token": "iterm2@beta",
+  "name": [
+   "iTerm2"
+  ],
+  "desc": "Terminal emulator as alternative to Apple's Terminal app",
+  "homepage": "https://iterm2.com/",
+  "url": "https://iterm2.com/downloads/beta/iTerm2-3_7_10beta2.zip",
+  "version": "3.7.10beta2",
+  "sha256": "3578eb67ac3078eecec669a451c7963ba31aecf30e21c9f062d667041611fb69",
+  "artifacts": [
+   {
+    "uninstall": [
+     {
+      "quit": "com.googlecode.iterm2"
+     }
+    ]
+   },
+   {
+    "app": [
+     "iTerm.app"
+    ],
+    "target": "/Applications/iTerm.app"
+   },
+   {
+    "zap": [
+     {
+      "trash": [
+       "~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/com.googlecode.iterm2.sfl*",
+       "~/Library/Application Support/iTerm",
+       "~/Library/Application Support/iTerm2",
+       "~/Library/Caches/com.googlecode.iterm2",
+       "~/Library/Preferences/com.googlecode.iterm2.plist",
+       "~/Library/Saved Application State/com.googlecode.iterm2.savedState"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": true,
+  "deprecated": false,
+  "disabled": false
+ },
+ {
+  "token": "rectangle",
+  "name": [
+   "Rectangle"
+  ],
+  "desc": "Move and resize windows using keyboard shortcuts or snap areas",
+  "homepage": "https://rectangleapp.com/",
+  "url": "https://github.com/rxhanson/Rectangle/releases/download/v2.0.5/Rectangle2.0.5.dmg",
+  "version": "2.0.5",
+  "sha256": "4dec773a2f550d64147d88e07d987ce8119bdff045f1c6993a9a5eeb9f68496c",
+  "artifacts": [
+   {
+    "uninstall": [
+     {
+      "quit": "com.knollsoft.Rectangle",
+      "login_item": "Rectangle"
+     }
+    ]
+   },
+   {
+    "app": [
+     "Rectangle.app"
+    ],
+    "target": "/Applications/Rectangle.app"
+   },
+   {
+    "zap": [
+     {
+      "trash": [
+       "~/Library/Application Scripts/com.knollsoft.RectangleLauncher",
+       "~/Library/Application Support/Rectangle",
+       "~/Library/Caches/com.knollsoft.Rectangle",
+       "~/Library/Containers/com.knollsoft.RectangleLauncher",
+       "~/Library/HTTPStorages/com.knollsoft.Rectangle",
+       "~/Library/Preferences/com.knollsoft.Rectangle.plist",
+       "~/Library/WebKit/com.knollsoft.Rectangle"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": true,
+  "deprecated": false,
+  "disabled": false
+ },
+ {
+  "token": "google-chrome",
+  "name": [
+   "Google Chrome"
+  ],
+  "desc": "Web browser",
+  "homepage": "https://www.google.com/chrome/",
+  "url": "https://dl.google.com/chrome/mac/universal/stable/GGRO/googlechrome.dmg",
+  "version": "158.0.8127.108",
+  "sha256": "no_check",
+  "artifacts": [
+   {
+    "uninstall": [
+     {
+      "quit": "com.google.Chrome"
+     }
+    ]
+   },
+   {
+    "app": [
+     "Google Chrome.app"
+    ],
+    "target": "/Applications/Google Chrome.app"
+   },
+   {
+    "zap": [
+     {
+      "launchctl": [
+       "com.google.keystone.agent",
+       "com.google.keystone.daemon"
+      ],
+      "trash": [
+       "/Library/Caches/com.google.SoftwareUpdate.*",
+       "/Library/Google/Google Chrome Brand.plist",
+       "/Library/Google/GoogleSoftwareUpdate",
+       "~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/com.google.chrome.app.*.sfl*",
+       "~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/com.google.chrome.sfl*",
+       "~/Library/Application Support/Google/Chrome",
+       "~/Library/Caches/com.google.Chrome",
+       "~/Library/Caches/com.google.Chrome.helper.*",
+       "~/Library/Caches/com.google.Keystone",
+       "~/Library/Caches/com.google.Keystone.Agent",
+       "~/Library/Caches/com.google.SoftwareUpdate",
+       "~/Library/Caches/Google/Chrome",
+       "~/Library/Google/Google Chrome Brand.plist",
+       "~/Library/Google/GoogleSoftwareUpdate",
+       "~/Library/LaunchAgents/com.google.keystone.agent.plist",
+       "~/Library/LaunchAgents/com.google.keystone.xpcservice.plist",
+       "~/Library/Logs/GoogleSoftwareUpdateAgent.log",
+       "~/Library/Preferences/com.google.Chrome.plist",
+       "~/Library/Preferences/com.google.Keystone.Agent.plist",
+       "~/Library/Saved Application State/com.google.Chrome.app.*.savedState",
+       "~/Library/Saved Application State/com.google.Chrome.savedState",
+       "~/Library/WebKit/com.google.Chrome"
+      ],
+      "rmdir": [
+       "/Library/Google",
+       "~/Library/Application Support/Google",
+       "~/Library/Caches/Google",
+       "~/Library/Google"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": true,
+  "deprecated": false,
+  "disabled": false
+ },
+ {
+  "token": "1password",
+  "name": [
+   "1Password"
+  ],
+  "desc": "Password manager that keeps all passwords secure behind one password",
+  "homepage": "https://1password.com/",
+  "url": "https://downloads.1password.com/mac/1Password-8.12.48-aarch64.zip",
+  "version": "8.12.48",
+  "sha256": "c7c5f569a04873d32b741d82d010164eef5e38d0c92e20b538ddc32c96dc4ad2",
+  "artifacts": [
+   {
+    "uninstall": [
+     {
+      "launchctl": [
+       "2BUA8C4S2C.com.1password.browser-helper",
+       "com.1password.1password-launcher"
+      ],
+      "quit": "com.1password.1password"
+     }
+    ]
+   },
+   {
+    "app": [
+     "1Password.app"
+    ],
+    "target": "/Applications/1Password.app"
+   },
+   {
+    "zap": [
+     {
+      "trash": [
+       "~/Library/Application Scripts/2BUA8C4S2C.com.1password*",
+       "~/Library/Application Scripts/2BUA8C4S2C.com.agilebits",
+       "~/Library/Application Scripts/com.1password.1password-launcher",
+       "~/Library/Application Scripts/com.1password.browser-support",
+       "~/Library/Application Support/1Password",
+       "~/Library/Application Support/Arc/User Data/NativeMessagingHosts/com.1password.1password.json",
+       "~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/com.1password.1password.sfl*",
+       "~/Library/Application Support/CrashReporter/1Password*",
+       "~/Library/Application Support/Google/Chrome Beta/NativeMessagingHosts/com.1password.1password.json",
+       "~/Library/Application Support/Google/Chrome Canary/NativeMessagingHosts/com.1password.1password.json",
+       "~/Library/Application Support/Google/Chrome Dev/NativeMessagingHosts/com.1password.1password.json",
+       "~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.1password.1password.json",
+       "~/Library/Application Support/Microsoft Edge Beta/NativeMessagingHosts/com.1password.1password.json",
+       "~/Library/Application Support/Microsoft Edge Canary/NativeMessagingHosts/com.1password.1password.json",
+       "~/Library/Application Support/Microsoft Edge Dev/NativeMessagingHosts/com.1password.1password.json",
+       "~/Library/Application Support/Microsoft Edge/NativeMessagingHosts/com.1password.1password.json",
+       "~/Library/Application Support/Mozilla/NativeMessagingHosts/com.1password.1password.json",
+       "~/Library/Application Support/Vivaldi/NativeMessagingHosts/com.1password.1password.json",
+       "~/Library/Containers/2BUA8C4S2C.com.1password.browser-helper",
+       "~/Library/Containers/com.1password.1password*",
+       "~/Library/Containers/com.1password.browser-support",
+       "~/Library/Group Containers/2BUA8C4S2C.com.1password",
+       "~/Library/Group Containers/2BUA8C4S2C.com.agilebits",
+       "~/Library/Logs/1Password",
+       "~/Library/Preferences/com.1password.1password.plist",
+       "~/Library/Preferences/group.com.1password.plist",
+       "~/Library/Saved Application State/com.1password.1password.savedState"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": true,
+  "deprecated": false,
+  "disabled": false
+ },
+ {
+  "token": "slack",
+  "name": [
+   "Slack"
+  ],
+  "desc": "Team communication and collaboration software",
+  "homepage": "https://slack.com/",
+  "url": "https://downloads.slack-edge.com/desktop-releases/mac/arm64/4.53.292/Slack-4.53.292-macOS.dmg",
+  "version": "4.53.292",
+  "sha256": "b358a20e933a889e76faa46c581e3d9c59f036dd3be1692eb593db900646006a",
+  "artifacts": [
+   {
+    "uninstall": [
+     {
+      "quit": "com.tinyspeck.slackmacgap"
+     }
+    ]
+   },
+   {
+    "app": [
+     "Slack.app"
+    ],
+    "target": "/Applications/Slack.app"
+   },
+   {
+    "zap": [
+     {
+      "trash": [
+       "/Library/Logs/DiagnosticReports/Slack_*",
+       "~/Library/Application Scripts/com.tinyspeck.slackmacgap",
+       "~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/com.tinyspeck.slackmacgap.sfl*",
+       "~/Library/Application Support/Slack",
+       "~/Library/Caches/com.tinyspeck.slackmacgap*",
+       "~/Library/Containers/com.tinyspeck.slackmacgap*",
+       "~/Library/Cookies/com.tinyspeck.slackmacgap.binarycookies",
+       "~/Library/Group Containers/*.com.tinyspeck.slackmacgap",
+       "~/Library/Group Containers/*.slack",
+       "~/Library/HTTPStorages/com.tinyspeck.slackmacgap*",
+       "~/Library/Logs/Slack",
+       "~/Library/Preferences/ByHost/com.tinyspeck.slackmacgap.ShipIt.*.plist",
+       "~/Library/Preferences/com.tinyspeck.slackmacgap*",
+       "~/Library/Saved Application State/com.tinyspeck.slackmacgap.savedState",
+       "~/Library/WebKit/com.tinyspeck.slackmacgap"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": true,
+  "deprecated": false,
+  "disabled": false
+ },
+ {
+  "token": "arc",
+  "name": [
+   "Arc"
+  ],
+  "desc": "Chromium based browser",
+  "homepage": "https://arc.net/",
+  "url": "https://releases.arc.net/release/Arc-1.176.1-92241.zip",
+  "version": "1.176.1,92241",
+  "sha256": "5a6e7a0cb3e36a5d1f2f44a8ac8cee775d1419af0cfa27f0c8e3a74dffb0bb30",
+  "artifacts": [
+   {
+    "uninstall": [
+     {
+      "quit": "company.thebrowser.Browser"
+     }
+    ]
+   },
+   {
+    "app": [
+     "Arc.app"
+    ],
+    "target": "/Applications/Arc.app"
+   },
+   {
+    "zap": [
+     {
+      "trash": [
+       "~/Library/Application Support/Arc",
+       "~/Library/Caches/Arc",
+       "~/Library/Caches/CloudKit/company.thebrowser.Browser",
+       "~/Library/Caches/company.thebrowser.Browser",
+       "~/Library/HTTPStorages/company.thebrowser.Browser",
+       "~/Library/HTTPStorages/company.thebrowser.Browser.binarycookies",
+       "~/Library/Preferences/company.thebrowser.Browser.plist",
+       "~/Library/Saved Application State/company.thebrowser.Browser.savedState",
+       "~/Library/WebKit/company.thebrowser.Browser"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": true,
+  "deprecated": true,
+  "disabled": false
+ },
+ {
+  "token": "chromium",
+  "name": [
+   "Chromium"
+  ],
+  "desc": "Free and open-source web browser",
+  "homepage": "https://www.chromium.org/Home",
+  "url": "https://download-chromium.appspot.com/dl/Mac_Arm?type=snapshots",
+  "version": "latest",
+  "sha256": "no_check",
+  "artifacts": [
+   {
+    "app": [
+     "chrome-mac/Chromium.app"
+    ],
+    "target": "/Applications/Chromium.app"
+   },
+   {
+    "command_wrapper": [
+     "chromium",
+     {
+      "executable": "$APPDIR/Chromium.app/Contents/MacOS/Chromium"
+     }
+    ],
+    "target": "$HOMEBREW_PREFIX/bin/chromium"
+   },
+   {
+    "zap": [
+     {
+      "trash": [
+       "~/Library/Application Support/Chromium",
+       "~/Library/Application Support/CrashReporter/Chromium_*.plist",
+       "~/Library/Caches/Chromium",
+       "~/Library/Logs/DiagnosticReports/Chromium-*.ips",
+       "~/Library/Preferences/org.chromium.Chromium.plist",
+       "~/Library/Saved Application State/org.chromium.Chromium.savedState"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": null,
+  "deprecated": false,
+  "disabled": true
+ }
+]

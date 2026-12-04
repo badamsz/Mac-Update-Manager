@@ -1,0 +1,7 @@
+// Copy this file to Local.xcconfig, set your team ID, then run `xcodegen generate`.
+//
+// To find the ID: open Keychain Access, find your "Apple Development: …"
+// certificate, and copy its "Organizational Unit" (10 characters).
+
+DEVELOPMENT_TEAM = XXXXXXXXXX
+MUM_CODE_SIGN_IDENTITY = Apple Development

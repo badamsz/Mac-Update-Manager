@@ -1,0 +1,60 @@
+# Generate MacUpdateManager.xcodeproj with:  xcodegen generate
+name: MacUpdateManager
+options:
+  bundleIdPrefix: com.badamsz
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+# Signing identity and team come from Config/Local.xcconfig when it exists.
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+packages:
+  UpdateKit:
+    path: Packages/UpdateKit
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  MacUpdateManager:
+    type: application
+    platform: macOS
+    sources:
+      - MacUpdateManager
+    dependencies:
+      - package: UpdateKit
+        product: UpdateKit
+    info:
+      path: MacUpdateManager/Info.plist
+      properties:
+        CFBundleDisplayName: Mac Update Manager
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.utilities
+        NSHumanReadableCopyright: Copyright © 2026 Bryan Adams. MIT License.
+    entitlements:
+      path: MacUpdateManager/MacUpdateManager.entitlements
+      properties:
+        # Not sandboxed: the app reads every bundle in /Applications, runs
+        # `brew`, and (from Phase 3) replaces other apps' bundles, none of
+        # which the App Sandbox allows. It ships outside the Mac App Store.
+        com.apple.security.app-sandbox: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.badamsz.MacUpdateManager
+        # Builds "Mac Update Manager.app"; the Swift module keeps a name without spaces.
+        PRODUCT_NAME: Mac Update Manager
+        PRODUCT_MODULE_NAME: MacUpdateManager
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: $(MUM_CODE_SIGN_IDENTITY)
+schemes:
+  MacUpdateManager:
+    build:
+      targets:
+        MacUpdateManager: all
+    test:
+      targets:
+        - package: UpdateKit/UpdateKitTests

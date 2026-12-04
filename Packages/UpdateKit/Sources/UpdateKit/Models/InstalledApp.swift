@@ -1,0 +1,77 @@
+import Foundation
+
+/// An application bundle found on disk.
+public struct InstalledApp: Identifiable, Hashable, Sendable, Codable {
+    /// The bundle's path; unique per app.
+    public var id: String { path }
+
+    public var path: String
+    /// Display name (CFBundleDisplayName, CFBundleName, or the file name).
+    public var name: String
+    /// The bundle's file name, e.g. "Firefox.app".
+    public var fileName: String
+    public var bundleIdentifier: String?
+    /// CFBundleShortVersionString, the version people see.
+    public var shortVersion: String?
+    /// CFBundleVersion, the build number.
+    public var buildVersion: String?
+    /// The code-signing team (10 characters). Nil when unsigned, ad-hoc
+    /// signed, or not read (Linux, tests).
+    public var teamIdentifier: String?
+    /// SUFeedURL from Info.plist, for apps that update with Sparkle.
+    public var sparkleFeedURL: URL?
+    /// True when the bundle holds a Mac App Store receipt.
+    public var isAppStoreApp: Bool
+    /// True when the bundle holds an electron-updater `app-update.yml`.
+    public var hasElectronUpdater: Bool
+    /// LSMinimumSystemVersion.
+    public var minimumSystemVersion: String?
+
+    public init(
+        path: String,
+        name: String,
+        fileName: String,
+        bundleIdentifier: String? = nil,
+        shortVersion: String? = nil,
+        buildVersion: String? = nil,
+        teamIdentifier: String? = nil,
+        sparkleFeedURL: URL? = nil,
+        isAppStoreApp: Bool = false,
+        hasElectronUpdater: Bool = false,
+        minimumSystemVersion: String? = nil
+    ) {
+        self.path = path
+        self.name = name
+        self.fileName = fileName
+        self.bundleIdentifier = bundleIdentifier
+        self.shortVersion = shortVersion
+        self.buildVersion = buildVersion
+        self.teamIdentifier = teamIdentifier
+        self.sparkleFeedURL = sparkleFeedURL
+        self.isAppStoreApp = isAppStoreApp
+        self.hasElectronUpdater = hasElectronUpdater
+        self.minimumSystemVersion = minimumSystemVersion
+    }
+
+    /// The version to show: the short version, else the build.
+    public var displayVersion: String? { shortVersion ?? buildVersion }
+
+    /// Apple's own apps outside the App Store (Safari, Utilities) are
+    /// updated with macOS itself.
+    public var isAppleSystemApp: Bool {
+        guard let id = bundleIdentifier, id.hasPrefix("com.apple.") else { return false }
+        return !isAppStoreApp
+    }
+}
+
+/// Everything the scanner found.
+public struct Inventory: Sendable, Codable {
+    public var apps: [InstalledApp]
+    /// Tokens of casks Homebrew has installed (from the Caskroom).
+    public var installedCaskTokens: Set<String>
+
+    public init(apps: [InstalledApp], installedCaskTokens: Set<String> = []) {
+        self.apps = apps
+        self.installedCaskTokens = installedCaskTokens
+    }
+}

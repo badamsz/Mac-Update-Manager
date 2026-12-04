@@ -1,0 +1,94 @@
+import Foundation
+
+/// Matches apps to Homebrew casks, whether or not Homebrew installed them.
+public struct HomebrewCaskProvider: UpdateProvider {
+    public static let catalogURL = URL(string: "https://formulae.brew.sh/api/cask.json")!
+
+    public let source = UpdateSource.homebrewCask
+    private let loadCatalog: @Sendable () async throws -> HomebrewCaskCatalog
+    /// Bundle IDs whose user opted into a cask variant channel ("beta",
+    /// "nightly", "devel"), matching `token@channel`.
+    public let channels: [String: Set<String>]
+
+    public init(cache: CachedFetcher, channels: [String: Set<String>] = [:]) {
+        loadCatalog = {
+            let (data, _) = try await cache.data(from: Self.catalogURL, name: "homebrew-cask.json")
+            return try HomebrewCaskCatalog(data: data)
+        }
+        self.channels = channels
+    }
+
+    /// For tests and for callers that already hold a catalog.
+    public init(catalog: HomebrewCaskCatalog, channels: [String: Set<String>] = [:]) {
+        loadCatalog = { catalog }
+        self.channels = channels
+    }
+
+    public func check(_ inventory: Inventory) async -> ProviderReport {
+        var report = ProviderReport()
+        let catalog: HomebrewCaskCatalog
+        do {
+            catalog = try await loadCatalog()
+        } catch {
+            report.issues.append(SourceIssue(source: .homebrewCask, message: "Cask catalog unavailable: \(error.localizedDescription)"))
+            return report
+        }
+
+        for app in inventory.apps where !app.isAppleSystemApp {
+            guard let (cask, strength) = match(app, in: catalog, installed: inventory.installedCaskTokens) else { continue }
+            report.add(VersionCandidate(
+                source: .homebrewCask,
+                version: cask.shortVersion,
+                build: cask.build,
+                matchStrength: strength,
+                identifier: cask.token,
+                downloadURL: cask.url,
+                pageURL: cask.homepage,
+                sha256: cask.sha256,
+                selfUpdating: cask.autoUpdates,
+                channel: cask.token.split(separator: "@").dropFirst().first.map(String.init)
+            ), for: app)
+        }
+        return report
+    }
+
+    /// Picks the cask for an app and how sure the match is.
+    ///
+    /// Order: a cask Homebrew installed that ships this app name; a cask
+    /// naming the bundle ID; a cask shipping this app name. Variants
+    /// (`@beta`) only win when the user opted into that channel or
+    /// Homebrew installed that variant.
+    func match(_ app: InstalledApp, in catalog: HomebrewCaskCatalog, installed: Set<String>) -> (HomebrewCaskCatalog.Cask, MatchStrength)? {
+        let byName = catalog.casks(forAppNamed: app.fileName)
+        let byID = app.bundleIdentifier.map { catalog.casks(forBundleID: $0) } ?? []
+        let optedIn = app.bundleIdentifier.flatMap { channels[$0] } ?? []
+
+        if let brewed = (byName + byID).first(where: { installed.contains($0.token) }) {
+            return (brewed, .verified)
+        }
+
+        func best(_ list: [HomebrewCaskCatalog.Cask]) -> HomebrewCaskCatalog.Cask? {
+            let usable = list.filter { !$0.disabled }
+            let preferred = usable.filter { cask in
+                guard cask.isVariant else { return true }
+                let channel = cask.token.split(separator: "@").dropFirst().first.map(String.init) ?? ""
+                return optedIn.contains(channel)
+            }
+            // Opted-in variant first, then a live cask over a deprecated one,
+            // then the shortest token ("firefox" over "firefox-developer").
+            return preferred.sorted { a, b in
+                if a.isVariant != b.isVariant { return a.isVariant }
+                if a.deprecated != b.deprecated { return !a.deprecated }
+                return a.token.count < b.token.count
+            }.first
+        }
+
+        if let cask = best(byID) {
+            return (cask, .verified)
+        }
+        if let cask = best(byName) {
+            return (cask, .name)
+        }
+        return nil
+    }
+}

@@ -1,0 +1,221 @@
+import AppKit
+import SwiftUI
+import UpdateKit
+
+struct ContentView: View {
+    @Environment(AppModel.self) private var model
+    @State private var showInspector = true
+    @State private var showIssues = false
+
+    var body: some View {
+        @Bindable var model = model
+        NavigationSplitView {
+            List(selection: $model.section) {
+                Section("Apps") {
+                    sidebarRow(.updates, badge: model.updateCount)
+                    sidebarRow(.all, badge: 0)
+                    sidebarRow(.unsupported, badge: model.unsupportedCount)
+                }
+                Section("Homebrew") {
+                    sidebarRow(.tools, badge: model.outdatedToolCount)
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 190, ideal: 210)
+            .safeAreaInset(edge: .bottom) { statusFooter }
+        } detail: {
+            Group {
+                if model.section == .tools {
+                    ToolsTable()
+                } else {
+                    AppsTable()
+                }
+            }
+            .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search")
+        }
+        .inspector(isPresented: $showInspector) {
+            Group {
+                if model.section != .tools, let result = model.selectedResult {
+                    AppDetailView(result: result)
+                } else {
+                    ContentUnavailableView("No Selection", systemImage: "app.dashed",
+                                           description: Text("Select an app to see what each source reports."))
+                }
+            }
+            .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                if model.isChecking {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button {
+                        Task { await model.check() }
+                    } label: {
+                        Label("Check for Updates", systemImage: "arrow.clockwise")
+                    }
+                    .help("Check for updates (⌘R)")
+                }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    showInspector.toggle()
+                } label: {
+                    Label("Inspector", systemImage: "sidebar.trailing")
+                }
+            }
+        }
+        .navigationTitle(model.section.rawValue)
+    }
+
+    private func sidebarRow(_ section: AppModel.Section, badge: Int) -> some View {
+        Label(section.rawValue, systemImage: section.symbol)
+            .badge(badge)
+            .tag(section)
+    }
+
+    private var statusFooter: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if model.isChecking {
+                Text("Checking…")
+            } else if let date = model.lastChecked {
+                Text("Checked \(date, format: .relative(presentation: .named))")
+            }
+            if !model.issues.isEmpty {
+                Button {
+                    showIssues = true
+                } label: {
+                    Label("\(model.issues.count) source problems", systemImage: "exclamationmark.triangle")
+                }
+                .buttonStyle(.link)
+                .popover(isPresented: $showIssues, arrowEdge: .trailing) { IssuesView(issues: model.issues) }
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+    }
+}
+
+struct AppsTable: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        let rows = model.visibleResults
+        Table(rows, selection: $model.selection, sortOrder: $model.sortOrder) {
+            TableColumn("App", value: \.app.name) { result in
+                HStack(spacing: 8) {
+                    AppIcon(path: result.app.path)
+                    Text(result.app.name).lineLimit(1)
+                }
+            }
+            .width(min: 180, ideal: 240)
+            TableColumn("Installed", value: \.installedText) { Text($0.installedText).monospacedDigit() }
+                .width(min: 70, ideal: 90)
+            TableColumn("Available", value: \.availableText) { result in
+                Text(result.availableText)
+                    .monospacedDigit()
+                    .fontWeight(result.status == .updateAvailable ? .semibold : .regular)
+            }
+            .width(min: 70, ideal: 90)
+            TableColumn("Source", value: \.sourceText)
+                .width(min: 90, ideal: 120)
+            TableColumn("Confidence", value: \.confidenceRank) { result in
+                if result.best != nil { ConfidenceView(confidence: result.confidence) }
+            }
+            .width(min: 70, ideal: 90)
+            TableColumn("Status", value: \.statusRank) { StatusLabel(status: $0.status) }
+                .width(min: 120, ideal: 150)
+        }
+        .contextMenu(forSelectionType: AppCheckResult.ID.self) { ids in
+            if let id = ids.first {
+                Button("Reveal in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: id)])
+                }
+            }
+        }
+        .overlay {
+            if rows.isEmpty {
+                emptyState
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var emptyState: some View {
+        if model.isChecking && model.run == nil {
+            ProgressView("Checking your apps…")
+        } else if !model.searchText.isEmpty {
+            ContentUnavailableView.search(text: model.searchText)
+        } else if model.section == .updates {
+            ContentUnavailableView("Everything Is Up to Date", systemImage: "checkmark.circle",
+                                   description: Text("No source lists a newer version of your apps."))
+        } else {
+            ContentUnavailableView("Nothing Here", systemImage: "tray")
+        }
+    }
+}
+
+struct ToolsTable: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let tools = model.visibleTools
+        Table(tools) {
+            TableColumn("Formula") { tool in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(tool.name)
+                    if let summary = tool.summary {
+                        Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+            }
+            .width(min: 200, ideal: 300)
+            TableColumn("Installed") { Text($0.installedVersion).monospacedDigit() }
+            TableColumn("Latest") { tool in
+                Text(tool.latestVersion)
+                    .monospacedDigit()
+                    .fontWeight(tool.isOutdated ? .semibold : .regular)
+            }
+            TableColumn("Status") { tool in
+                if tool.isPinned {
+                    Label("Pinned", systemImage: "pin.fill").foregroundStyle(.secondary)
+                } else if tool.isOutdated {
+                    StatusLabel(status: .updateAvailable)
+                } else {
+                    StatusLabel(status: .upToDate)
+                }
+            }
+        }
+        .overlay {
+            if tools.isEmpty {
+                if let error = model.toolsError {
+                    ContentUnavailableView("Homebrew Unavailable", systemImage: "terminal", description: Text(error))
+                } else if model.isChecking {
+                    ProgressView()
+                } else {
+                    ContentUnavailableView("No Formulae Installed", systemImage: "terminal")
+                }
+            }
+        }
+    }
+}
+
+struct IssuesView: View {
+    let issues: [SourceIssue]
+
+    var body: some View {
+        List(issues, id: \.self) { issue in
+            VStack(alignment: .leading, spacing: 2) {
+                Text(issue.source.displayName).font(.headline)
+                if let id = issue.appID {
+                    Text((id as NSString).lastPathComponent).font(.caption).foregroundStyle(.secondary)
+                }
+                Text(issue.message).font(.callout)
+            }
+            .padding(.vertical, 2)
+        }
+        .frame(width: 380, height: 300)
+    }
+}

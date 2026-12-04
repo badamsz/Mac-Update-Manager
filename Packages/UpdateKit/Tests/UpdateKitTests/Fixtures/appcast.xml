@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Example App</title>
+    <item>
+      <title>Version 2.3.0 beta 1</title>
+      <sparkle:version>2300</sparkle:version>
+      <sparkle:shortVersionString>2.3.0b1</sparkle:shortVersionString>
+      <sparkle:channel>beta</sparkle:channel>
+      <enclosure url="https://example.com/Example-2.3.0b1.zip" length="100" type="application/octet-stream" sparkle:edSignature="beta=="/>
+    </item>
+    <item>
+      <title>Version 2.2.1</title>
+      <link>https://example.com/releases/2.2.1</link>
+      <sparkle:version>2210</sparkle:version>
+      <sparkle:shortVersionString>2.2.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <sparkle:releaseNotesLink>https://example.com/notes/2.2.1.html</sparkle:releaseNotesLink>
+      <description><![CDATA[<p>Fixes.</p>]]></description>
+      <enclosure url="https://example.com/Example-2.2.1.zip" length="12345" type="application/octet-stream" sparkle:edSignature="abc=="/>
+      <sparkle:deltas>
+        <enclosure url="https://example.com/Example-2200-2210.delta" sparkle:version="9999" sparkle:deltaFrom="2200" length="10"/>
+      </sparkle:deltas>
+    </item>
+    <item>
+      <title>Version 3.0 (needs macOS 30)</title>
+      <sparkle:minimumSystemVersion>30.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://example.com/Example-3.0.zip" sparkle:version="3000" sparkle:shortVersionString="3.0" length="1"/>
+    </item>
+    <item>
+      <title>Version 2.2.0</title>
+      <enclosure url="https://example.com/Example-2.2.0.zip" sparkle:version="2200" sparkle:shortVersionString="2.2.0" length="1"/>
+    </item>
+  </channel>
+</rss>

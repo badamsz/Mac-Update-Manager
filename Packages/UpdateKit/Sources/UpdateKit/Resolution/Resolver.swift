@@ -27,7 +27,10 @@ public struct Resolver: Sendable {
         }
 
         func result(_ status: UpdateStatus, _ confidence: Confidence, best: VersionCandidate? = nil, _ why: String) -> AppCheckResult {
-            AppCheckResult(app: app, candidates: ranked, best: best, status: status, confidence: confidence, explanation: why)
+            // Notes from the answer, or any note when there is no answer.
+            let notes = (best.map { [$0] } ?? ranked).compactMap(\.note)
+            let text = ([why] + Array(Set(notes)).sorted()).joined(separator: " ")
+            return AppCheckResult(app: app, candidates: ranked, best: best, status: status, confidence: confidence, explanation: text)
         }
 
         if ranked.isEmpty {
@@ -118,6 +121,11 @@ public struct Resolver: Sendable {
         case .orderedSame:
             let windowsNote = best.source == .winget ? " (the Windows version; the Mac release may differ)" : ""
             return result(.upToDate, confidence, best: best, "\(installed) is the newest version on \(sourceName)\(windowsNote).\(agreeNote)\(outsideNote)")
+        case .orderedAscending where best.matchStrength == .hint:
+            // An older version found only by name is more likely another
+            // product (winget's "Python Launcher" is a Windows tool).
+            return result(.unsupported, .low, best: nil,
+                          "\(sourceName) has something by this name at \(best.version), older than your \(installed); it is probably a different product.")
         case .orderedAscending:
             return result(.upToDate, confidence, best: best,
                           "\(installed) is newer than \(sourceName)'s \(best.version); the source may lag behind.\(outsideNote)")

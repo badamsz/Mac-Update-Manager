@@ -1,0 +1,47 @@
+import XCTest
+@testable import UpdateKit
+
+/// Cases from a run on a second Mac (MacBook Pro, December 2026).
+final class SecondMacTests: XCTestCase {
+    func testStableNamedChannelCountsAsDefault() throws {
+        // Proton Drive tags normal releases "stable" and staged ones
+        // "gradual-rollout".
+        let xml = """
+        <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel>
+        <item><sparkle:channel>gradual-rollout</sparkle:channel><sparkle:version>13025.3</sparkle:version><sparkle:shortVersionString>3.2.0</sparkle:shortVersionString><enclosure url="https://e.com/3.2.0.tar.xz"/></item>
+        <item><sparkle:channel>stable</sparkle:channel><sparkle:version>12919.3</sparkle:version><sparkle:shortVersionString>3.1.1</sparkle:shortVersionString><enclosure url="https://e.com/3.1.1.tar.xz"/></item>
+        </channel></rss>
+        """
+        let appcast = try SparkleAppcast(data: Data(xml.utf8))
+        XCTAssertEqual(appcast.newestItem(systemVersion: "26.1")?.shortVersion, "3.1.1")
+        XCTAssertEqual(appcast.newestItem(channels: ["gradual-rollout"], systemVersion: "26.1")?.shortVersion, "3.2.0")
+    }
+
+    func testDiscontinuedCasksStillDescribeTheApp() async throws {
+        let designer = HomebrewCaskCatalog.Cask(
+            token: "affinity-designer", names: ["Affinity Designer 2"], version: "2.6.5,3782",
+            autoUpdates: false, deprecated: true, disabled: true, deprecationReason: "discontinued",
+            appNames: ["Affinity Designer 2.app"], bundleIdentifiers: [],
+            relatedIdentifiers: ["com.seriflabs.affinitydesigner2"])
+        let catalog = HomebrewCaskCatalog(casks: [designer])
+        let app = InstalledApp.make("Affinity Designer 2", version: "2.6.5", build: "3782", bundleID: "com.seriflabs.affinitydesigner2")
+
+        let report = await HomebrewCaskProvider(catalog: catalog).check(Inventory(apps: [app]))
+        let candidate = try XCTUnwrap(report.candidates[app.id]?.first)
+        XCTAssertEqual(candidate.matchStrength, .verified)
+        let result = Resolver().resolve(app, candidates: [candidate])
+        XCTAssertEqual(result.status, .upToDate)
+        XCTAssertTrue(result.explanation.contains("discontinued"), result.explanation)
+    }
+
+    func testOlderNameOnlyMatchIsProbablyAnotherProduct() {
+        let launcher = InstalledApp.make("Python Launcher", version: "3.14.2", bundleID: "org.python.PythonLauncher")
+        let result = Resolver().resolve(launcher, candidates: [
+            VersionCandidate(source: .winget, version: "2.1.0.0", matchStrength: .hint, identifier: "OleksisFraga.PythonLauncher"),
+        ])
+        XCTAssertEqual(result.status, .unsupported)
+        XCTAssertTrue(result.explanation.contains("different product"), result.explanation)
+        XCTAssertNil(result.best)
+        XCTAssertEqual(result.candidates.count, 1, "still shown, so the user can see what was found")
+    }
+}

@@ -14,6 +14,8 @@ public struct HomebrewCaskCatalog: Sendable {
         public var autoUpdates: Bool
         public var deprecated: Bool
         public var disabled: Bool
+        /// Homebrew's reason, e.g. "discontinued".
+        public var deprecationReason: String? = nil
         /// File names of the `.app` bundles the cask installs.
         public var appNames: [String]
         /// Bundle IDs the cask quits or signals on uninstall: the app itself.
@@ -155,6 +157,7 @@ public struct HomebrewCaskCatalog: Sendable {
             autoUpdates: json["auto_updates"] as? Bool ?? false,
             deprecated: json["deprecated"] as? Bool ?? false,
             disabled: json["disabled"] as? Bool ?? false,
+            deprecationReason: (json["disable_reason"] as? String) ?? (json["deprecation_reason"] as? String),
             appNames: appNames,
             bundleIdentifiers: Array(Set(bundleIDs.filter(looksLikeBundleID))).sorted(),
             relatedIdentifiers: Array(Set(paths.compactMap(identifier(inPath:))).subtracting(bundleIDs)).sorted(),

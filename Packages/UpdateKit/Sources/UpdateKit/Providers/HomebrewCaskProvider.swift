@@ -44,10 +44,20 @@ public struct HomebrewCaskProvider: UpdateProvider {
                 pageURL: cask.homepage,
                 sha256: cask.sha256,
                 selfUpdating: cask.autoUpdates,
-                channel: cask.token.split(separator: "@").dropFirst().first.map(String.init)
+                channel: cask.token.split(separator: "@").dropFirst().first.map(String.init),
+                note: Self.note(for: cask)
             ), for: app)
         }
         return report
+    }
+
+    static func note(for cask: HomebrewCaskCatalog.Cask) -> String? {
+        guard cask.deprecated || cask.disabled else { return nil }
+        switch cask.deprecationReason {
+        case "discontinued"?: return "Homebrew marks this app as discontinued; there will be no further updates."
+        case let reason?: return "Homebrew no longer updates this app (\(reason.replacingOccurrences(of: "_", with: " ")))."
+        case nil: return "Homebrew no longer updates this app."
+        }
     }
 
     /// Picks the cask for an app and how sure the match is.
@@ -73,8 +83,9 @@ public struct HomebrewCaskProvider: UpdateProvider {
         }
 
         func best(_ list: [HomebrewCaskCatalog.Cask]) -> HomebrewCaskCatalog.Cask? {
+            // Disabled casks still describe the app (often its last
+            // release: Affinity v2); live ones win below.
             let preferred = list.filter { cask in
-                guard !cask.disabled else { return false }
                 guard cask.isVariant else { return true }
                 let channel = cask.token.split(separator: "@").dropFirst().first.map(String.init) ?? ""
                 return optedIn.contains(channel)
@@ -83,6 +94,7 @@ public struct HomebrewCaskProvider: UpdateProvider {
             // then the shortest token ("firefox" over "firefox-developer").
             return preferred.sorted { a, b in
                 if a.isVariant != b.isVariant { return a.isVariant }
+                if a.disabled != b.disabled { return !a.disabled }
                 if a.deprecated != b.deprecated { return !a.deprecated }
                 return a.token.count < b.token.count
             }.first

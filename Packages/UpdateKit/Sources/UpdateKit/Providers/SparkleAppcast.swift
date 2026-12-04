@@ -31,6 +31,10 @@ public struct SparkleAppcast: Sendable {
 
     public var items: [Item]
 
+    /// Channel names some feeds give their normal releases (Proton Drive
+    /// tags them "stable"); they count as the default channel.
+    static let defaultChannels: Set<String> = ["stable", "release", "production", "default"]
+
     public init(items: [Item]) { self.items = items }
 
     public init(data: Data) throws {
@@ -49,7 +53,7 @@ public struct SparkleAppcast: Sendable {
     public func newestItem(channels: Set<String> = [], systemVersion: String = SystemVersion.current) -> Item? {
         let os = AppVersion(systemVersion)
         let eligible = items.filter { item in
-            if let channel = item.channel, !channels.contains(channel) { return false }
+            if let channel = item.channel, !Self.defaultChannels.contains(channel.lowercased()), !channels.contains(channel) { return false }
             if let os, let min = item.minimumSystemVersion.flatMap(AppVersion.init), os < min { return false }
             if let os, let max = item.maximumSystemVersion.flatMap(AppVersion.init), max < os { return false }
             return item.comparableVersion.flatMap(AppVersion.init) != nil

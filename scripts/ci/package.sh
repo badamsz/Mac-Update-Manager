@@ -67,6 +67,14 @@ if [[ -d "$APP/Contents/Frameworks" ]]; then
   done < <(find "$APP/Contents/Frameworks" -depth \
              \( -name '*.framework' -o -name '*.dylib' -o -name '*.xpc' \) -print0)
 fi
+# Command-line helpers (mum). Notarization needs the hardened runtime on
+# every executable, so they are signed like the app itself.
+if [[ -d "$APP/Contents/Helpers" ]]; then
+  while IFS= read -r -d '' item; do
+    echo "    $item"
+    sign "$item"
+  done < <(find "$APP/Contents/Helpers" -type f -perm -u+x -print0)
+fi
 sign --entitlements "$ENTITLEMENTS" "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 codesign --display --entitlements - "$APP" || true

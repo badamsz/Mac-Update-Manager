@@ -26,6 +26,15 @@ targets:
     dependencies:
       - package: UpdateKit
         product: UpdateKit
+      # The `mum` command-line tool, shipped inside the app at
+      # Contents/Helpers/mum and linked into /usr/local/bin from the app's
+      # menu (Mac Update Manager > Install Command-Line Tool…).
+      - target: mum
+        embed: true
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
     info:
       path: MacUpdateManager/Info.plist
       properties:
@@ -47,6 +56,23 @@ targets:
         # Builds "Mac Update Manager.app"; the Swift module keeps a name without spaces.
         PRODUCT_NAME: Mac Update Manager
         PRODUCT_MODULE_NAME: MacUpdateManager
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: $(MUM_CODE_SIGN_IDENTITY)
+  mum:
+    type: tool
+    platform: macOS
+    sources:
+      - Packages/UpdateKit/Sources/mum
+    dependencies:
+      - package: UpdateKit
+        product: UpdateKit
+    settings:
+      base:
+        PRODUCT_NAME: mum
+        PRODUCT_BUNDLE_IDENTIFIER: com.badamsz.MacUpdateManager.mum
+        # Built only to be copied into the app, not archived on its own.
+        SKIP_INSTALL: YES
         ENABLE_HARDENED_RUNTIME: YES
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_IDENTITY: $(MUM_CODE_SIGN_IDENTITY)

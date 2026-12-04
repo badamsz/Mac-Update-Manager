@@ -110,23 +110,23 @@ struct AppsTable: View {
                     Text(result.app.name).lineLimit(1)
                 }
             }
-            .width(min: 180, ideal: 240)
+            .width(min: 180, ideal: 260)
             TableColumn("Installed", value: \.installedText) { Text($0.installedText).monospacedDigit() }
-                .width(min: 70, ideal: 90)
+                .width(min: 80, ideal: 120)
             TableColumn("Available", value: \.availableText) { result in
                 Text(result.availableText)
                     .monospacedDigit()
                     .fontWeight(result.status == .updateAvailable ? .semibold : .regular)
             }
-            .width(min: 70, ideal: 90)
+            .width(min: 80, ideal: 120)
             TableColumn("Source", value: \.sourceText)
-                .width(min: 90, ideal: 120)
+                .width(min: 100, ideal: 130)
             TableColumn("Confidence", value: \.confidenceRank) { result in
                 if result.best != nil { ConfidenceView(confidence: result.confidence) }
             }
             .width(min: 70, ideal: 90)
             TableColumn("Status", value: \.statusRank) { StatusLabel(status: $0.status) }
-                .width(min: 120, ideal: 150)
+                .width(min: 150, ideal: 170)
         }
         .contextMenu(forSelectionType: AppCheckResult.ID.self) { ids in
             if let id = ids.first {
@@ -171,13 +171,15 @@ struct ToolsTable: View {
                     }
                 }
             }
-            .width(min: 200, ideal: 300)
+            .width(min: 200, ideal: 360)
             TableColumn("Installed") { Text($0.installedVersion).monospacedDigit() }
+                .width(min: 80, ideal: 120)
             TableColumn("Latest") { tool in
                 Text(tool.latestVersion)
                     .monospacedDigit()
                     .fontWeight(tool.isOutdated ? .semibold : .regular)
             }
+            .width(min: 80, ideal: 120)
             TableColumn("Status") { tool in
                 if tool.isPinned {
                     Label("Pinned", systemImage: "pin.fill").foregroundStyle(.secondary)

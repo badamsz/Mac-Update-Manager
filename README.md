@@ -30,7 +30,7 @@ Apple's own apps (Safari, Utilities) are marked "Updated with macOS".
 | Path | What it is |
 | --- | --- |
 | `Packages/UpdateKit` | Everything except UI: scanner, sources, version parsing, resolver. Plain Foundation; builds and tests on macOS and Linux. |
-| `Packages/UpdateKit/Sources/mum` | `mum`, a command-line front end for the same checks. |
+| `Packages/UpdateKit/Sources/mum` | `mum`, a command-line front end for the same checks, built into the app at `Contents/Helpers/mum`. |
 | `MacUpdateManager/` | The SwiftUI app (macOS 14+). |
 | `project.yml` | XcodeGen project definition. |
 
@@ -47,6 +47,18 @@ open MacUpdateManager.xcodeproj
 Without `Local.xcconfig` the app is signed ad hoc, which is fine for running it on your own Mac.
 
 ### Command line
+
+The app ships a command-line tool, `mum`, at `Mac Update Manager.app/Contents/Helpers/mum`. To put it on your PATH, move the app to Applications and choose **Mac Update Manager > Install Command-Line Tool…**; that links it into `/usr/local/bin` (asking for an administrator password if needed). Then:
+
+```sh
+mum check          # apps with updates or problems
+mum check --all    # every app
+mum check --json   # everything, as JSON
+mum scan           # just the inventory
+mum brew           # outdated Homebrew formulae
+```
+
+From a clone of the repo, without the app:
 
 ```sh
 swift run --package-path Packages/UpdateKit mum check          # apps with updates or problems

@@ -121,9 +121,12 @@ public struct Resolver: Sendable {
         case .orderedSame:
             let windowsNote = best.source == .winget ? " (the Windows version; the Mac release may differ)" : ""
             return result(.upToDate, confidence, best: best, "\(installed) is the newest version on \(sourceName)\(windowsNote).\(agreeNote)\(outsideNote)")
-        case .orderedAscending where best.matchStrength == .hint:
-            // An older version found only by name is more likely another
-            // product (winget's "Python Launcher" is a Windows tool).
+        case .orderedAscending where best.matchStrength == .hint
+            && best.parsedVersion?.components.first != AppVersion(installed)?.components.first:
+            // An older major version found only by name is more likely
+            // another product (winget's "Python Launcher" 1.x is a Windows
+            // tool; python.org's is 3.14). Same major, slightly behind, is
+            // the same app (Revo Scan 5.6.9.274 vs 5.6.9.326).
             return result(.unsupported, .low, best: nil,
                           "\(sourceName) has something by this name at \(best.version), older than your \(installed); it is probably a different product.")
         case .orderedAscending:

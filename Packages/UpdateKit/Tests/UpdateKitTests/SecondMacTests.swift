@@ -43,5 +43,13 @@ final class SecondMacTests: XCTestCase {
         XCTAssertTrue(result.explanation.contains("different product"), result.explanation)
         XCTAssertNil(result.best)
         XCTAssertEqual(result.candidates.count, 1, "still shown, so the user can see what was found")
+
+        // Same major version, a few builds behind: the same app.
+        let revo = InstalledApp.make("Revo Scan 5 MetroX", version: "5.6.9.326", bundleID: "com.revopoint.RevoScan5MetroX")
+        let same = Resolver().resolve(revo, candidates: [
+            VersionCandidate(source: .winget, version: "5.6.9.274", matchStrength: .hint, identifier: "Revopoint.RevoScan5"),
+        ])
+        XCTAssertEqual(same.status, .upToDate)
+        XCTAssertEqual(same.confidence, .low)
     }
 }

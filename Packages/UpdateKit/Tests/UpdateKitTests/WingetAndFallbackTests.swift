@@ -84,6 +84,7 @@ final class WingetAndFallbackTests: XCTestCase {
         final class Box: @unchecked Sendable { var names: [String] = [] }
         let box = Box()
         let known = InstalledApp.make("Known", version: "1.0")
+        let stale = InstalledApp.make("Stale", version: "1.0")
         let guessed = InstalledApp.make("Guessed", version: "1.0")
         let unknown = InstalledApp.make("Unknown", version: "1.0")
         let safari = InstalledApp.make("Safari", version: "26", bundleID: "com.apple.Safari")
@@ -91,11 +92,12 @@ final class WingetAndFallbackTests: XCTestCase {
             providers: [Fixed(candidates: [
                 known.id: [VersionCandidate(source: .homebrewCask, version: "1.0", matchStrength: .name)],
                 guessed.id: [VersionCandidate(source: .github, version: "1.0", matchStrength: .hint)],
+                stale.id: [VersionCandidate(source: .homebrewCask, version: "1.0", matchStrength: .verified, isStale: true)],
             ])],
             fallbackProviders: [Recorder(seen: { box.names = $0 })]
         )
-        _ = await checker.check(Inventory(apps: [known, guessed, unknown, safari]))
-        XCTAssertEqual(box.names, ["Guessed", "Unknown"])
+        _ = await checker.check(Inventory(apps: [known, guessed, stale, unknown, safari]))
+        XCTAssertEqual(box.names, ["Guessed", "Stale", "Unknown"])
     }
 
     func testElectronCustomProviderWithRepository() {

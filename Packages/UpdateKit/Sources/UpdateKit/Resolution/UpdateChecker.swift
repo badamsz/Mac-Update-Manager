@@ -78,11 +78,12 @@ public struct UpdateChecker: Sendable {
             issues += report.issues
         }
 
-        // Fallbacks for apps nothing recognised by more than a name guess.
+        // Fallbacks for apps nothing recognised by more than a name guess,
+        // or only by a source that stopped tracking them (MakeMKV).
         if !fallbackProviders.isEmpty {
             let unmatched = inventory.apps.filter { app in
                 !app.isAppleSystemApp && !preferences[app].ignored
-                    && (merged[app.id] ?? []).allSatisfy { $0.matchStrength < .name }
+                    && (merged[app.id] ?? []).allSatisfy { $0.matchStrength < .name || $0.isStale }
             }
             if !unmatched.isEmpty {
                 let rest = Inventory(apps: unmatched, installedCaskTokens: inventory.installedCaskTokens)

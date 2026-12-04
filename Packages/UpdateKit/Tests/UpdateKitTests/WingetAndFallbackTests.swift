@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 @testable import UpdateKit
 
 final class WingetAndFallbackTests: XCTestCase {
@@ -103,6 +106,8 @@ final class WingetAndFallbackTests: XCTestCase {
         upgradeServer: https://desktop.version.rancher.io/v1/checkupgrade
         """))
         XCTAssertEqual(rancher?.githubRepository, "rancher-sandbox/rancher-desktop")
+        XCTAssertEqual(rancher?.isCustom, true)
+        XCTAssertEqual(ElectronProvider.config(SimpleYAML("owner: a\nrepo: b\nprovider: github\n"))?.isCustom, false)
         XCTAssertNil(ElectronProvider.config(SimpleYAML("provider: keygen\naccount: x\n")))
     }
 
@@ -117,6 +122,42 @@ final class WingetAndFallbackTests: XCTestCase {
         let report = await ElectronProvider(fetcher: stub).check(Inventory(apps: [app]))
         XCTAssertEqual(report.candidates[app.id]?.first?.version, "0.8.0")
         XCTAssertEqual(stub.requests.first?.value(forHTTPHeaderField: "User-Agent"), "electron-builder")
+    }
+
+    func testCustomProvidersAreSkippedQuietly() async throws {
+        let resources = root.appendingPathComponent("Rancher Desktop.app/Contents/Resources", isDirectory: true)
+        try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+        try "owner: rancher-sandbox\nrepo: rancher-desktop\nprovider: custom\n".write(to: resources.appendingPathComponent("app-update.yml"), atomically: true, encoding: .utf8)
+        let app = InstalledApp(path: root.appendingPathComponent("Rancher Desktop.app").path, name: "Rancher Desktop",
+                               fileName: "Rancher Desktop.app", shortVersion: "1.25.0", hasElectronUpdater: true)
+        let stub = StubFetcher()
+        let report = await ElectronProvider(fetcher: stub).check(Inventory(apps: [app]))
+        XCTAssertTrue(report.candidates.isEmpty)
+        XCTAssertTrue(report.issues.isEmpty, "\(report.issues)")
+        XCTAssertTrue(stub.requests.isEmpty, "no request to a feed that does not exist")
+    }
+
+    func testBrowserUserAgentRetryAfter403() async throws {
+        let resources = root.appendingPathComponent("Strict.app/Contents/Resources", isDirectory: true)
+        try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+        try "provider: generic\nurl: https://cdn.example.com/app\n".write(to: resources.appendingPathComponent("app-update.yml"), atomically: true, encoding: .utf8)
+        let app = InstalledApp(path: root.appendingPathComponent("Strict.app").path, name: "Strict", fileName: "Strict.app",
+                               shortVersion: "1.0", hasElectronUpdater: true)
+        final class UAStub: HTTPFetching, @unchecked Sendable {
+            var agents: [String] = []
+            func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+                let ua = request.value(forHTTPHeaderField: "User-Agent") ?? ""
+                agents.append(ua)
+                let ok = ua.hasPrefix("Mozilla/")
+                return (ok ? Data("version: 1.1\n".utf8) : Data(),
+                        HTTPURLResponse(url: request.url!, statusCode: ok ? 200 : 403, httpVersion: nil, headerFields: nil)!)
+            }
+        }
+        let stub = UAStub()
+        let report = await ElectronProvider(fetcher: stub).check(Inventory(apps: [app]))
+        XCTAssertEqual(report.candidates[app.id]?.first?.version, "1.1")
+        XCTAssertEqual(stub.agents.count, 2)
+        XCTAssertEqual(stub.agents.first, "electron-builder")
     }
 
     func testGitHubFallsBackToLatestWhenTheFeedHoldsOnlyBetas() async throws {

@@ -31,6 +31,10 @@ public struct ElectronProvider: UpdateProvider {
         public var channel: String
         /// For GitHub feeds, the repository ("owner/repo").
         public var githubRepository: String?
+        /// A custom provider (its own update server). Only checked when it
+        /// gives a feed URL; its GitHub repository, if any, is left to the
+        /// GitHub source.
+        public var isCustom = false
     }
 
     public static func config(_ yaml: SimpleYAML) -> FeedConfig? {
@@ -47,7 +51,8 @@ public struct ElectronProvider: UpdateProvider {
         guard let owner = yaml.values["owner"], let repo = yaml.values["repo"],
               let base = URL(string: "https://github.com/\(owner)/\(repo)/releases/latest/download/")
         else { return nil }
-        return FeedConfig(feedBase: base, channel: channel, githubRepository: "\(owner)/\(repo)")
+        return FeedConfig(feedBase: base, channel: channel, githubRepository: "\(owner)/\(repo)",
+                          isCustom: provider != nil && provider != "github")
     }
 
     public func check(_ inventory: Inventory) async -> ProviderReport {
@@ -60,7 +65,7 @@ public struct ElectronProvider: UpdateProvider {
                 switch result {
                 case let .success(candidate?): report.add(candidate, for: app)
                 case .success(nil):
-                    report.issues.append(SourceIssue(source: .electron, message: "app-update.yml names no feed this app can use", appID: app.id))
+                    break
                 case let .failure(error):
                     report.issues.append(SourceIssue(source: .electron, message: error.localizedDescription, appID: app.id))
                 }
@@ -73,7 +78,11 @@ public struct ElectronProvider: UpdateProvider {
         let configURL = URL(fileURLWithPath: app.path).appendingPathComponent("Contents/Resources/app-update.yml")
         guard let text = try? String(contentsOf: configURL, encoding: .utf8) else { return .success(nil) }
         let yaml = SimpleYAML(text)
-        guard var config = Self.config(yaml) else {
+        guard var config = Self.config(yaml), !config.isCustom else {
+            // Custom update servers (Rancher Desktop, Termius) publish no
+            // feed we can read. Say nothing: other sources may still cover
+            // the app, and a GitHub repository is checked by that source.
+            if yaml.values["provider"]?.lowercased() == "custom" { return .success(nil) }
             let provider = yaml.values["provider"] ?? "unknown"
             return .failure(ElectronError.unsupportedProvider(provider))
         }
@@ -84,8 +93,14 @@ public struct ElectronProvider: UpdateProvider {
         }
         let feedURL = config.feedBase.appendingPathComponent("\(config.channel)-mac.yml")
         do {
-            // electron-updater's own User-Agent; some CDNs refuse others.
-            let data = try await fetcher.data(from: feedURL, headers: ["User-Agent": "electron-builder"])
+            // electron-updater's own User-Agent; some CDNs refuse others,
+            // and some refuse anything but a browser.
+            let data: Data
+            do {
+                data = try await fetcher.data(from: feedURL, headers: ["User-Agent": "electron-builder"])
+            } catch HTTPError.status(403, _) {
+                data = try await fetcher.data(from: feedURL, headers: ["User-Agent": Self.browserUserAgent])
+            }
             let feed = SimpleYAML(String(decoding: data, as: UTF8.self))
             guard let version = feed.values["version"] else { return .success(nil) }
             let file = Self.pickFile(feed, architecture: architecture)
@@ -103,6 +118,8 @@ public struct ElectronProvider: UpdateProvider {
             return .failure(error)
         }
     }
+
+    static let browserUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
 
     enum ElectronError: LocalizedError {
         case unsupportedProvider(String)

@@ -80,7 +80,12 @@ public struct Resolver: Sendable {
         }
 
         let sourceName = best.source.displayName
-        let agreeNote = agreeing.isEmpty ? "" : " \(Set(agreeing.map(\.source.displayName)).sorted().joined(separator: ", ")) agrees."
+        let agreeNames = Set(agreeing.map(\.source.displayName)).sorted()
+        let agreeNote: String = switch agreeNames.count {
+        case 0: ""
+        case 1: " \(agreeNames[0]) agrees."
+        default: " \(agreeNames.dropLast().joined(separator: ", ")) and \(agreeNames.last!) agree."
+        }
         let theirs = describe(best, against: app)
         let yours = describeInstalled(app, against: best)
 
@@ -92,6 +97,10 @@ public struct Resolver: Sendable {
 
         switch order {
         case .orderedDescending:
+            if best.source == .winget {
+                return result(.possiblyNewer, .low, best: best,
+                              "The winget catalog lists \(theirs) for Windows; the Mac release may differ. Check the publisher's site.")
+            }
             if best.matchStrength == .hint {
                 return result(.possiblyNewer, .low, best: best,
                               "\(sourceName) lists \(theirs), but it was matched by name only. Confirm the match before updating.")
@@ -107,7 +116,8 @@ public struct Resolver: Sendable {
             }
             return result(.updateAvailable, confidence, best: best, why)
         case .orderedSame:
-            return result(.upToDate, confidence, best: best, "\(installed) is the newest version on \(sourceName).\(agreeNote)\(outsideNote)")
+            let windowsNote = best.source == .winget ? " (the Windows version; the Mac release may differ)" : ""
+            return result(.upToDate, confidence, best: best, "\(installed) is the newest version on \(sourceName)\(windowsNote).\(agreeNote)\(outsideNote)")
         case .orderedAscending:
             return result(.upToDate, confidence, best: best,
                           "\(installed) is newer than \(sourceName)'s \(best.version); the source may lag behind.\(outsideNote)")

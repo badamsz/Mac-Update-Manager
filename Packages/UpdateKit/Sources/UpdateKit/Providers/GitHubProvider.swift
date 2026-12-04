@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Apps published on GitHub Releases. The repository comes from, in order:
 /// the user's mapping, the app's electron-updater config, or the Homebrew
@@ -18,7 +21,6 @@ public struct GitHubProvider: UpdateProvider {
     }
 
     public func check(_ inventory: Inventory) async -> ProviderReport {
-        var report = ProviderReport()
         let catalog = try? await store?.catalog()
         let caskMatcher = catalog.map { HomebrewCaskProvider(catalog: $0, channels: preferences.channels) }
 
@@ -29,6 +31,12 @@ public struct GitHubProvider: UpdateProvider {
             }
         }
 
+        return await check(hints: hints)
+    }
+
+    /// Checks the given repositories for the given apps.
+    public func check(hints: [(InstalledApp, RepositoryHint)]) async -> ProviderReport {
+        var report = ProviderReport()
         // One request per repository, however many apps share it.
         let repositories = Array(Set(hints.map(\.1.repository))).sorted()
         var feeds: [String: Result<GitHubReleaseFeed, Error>] = [:]
@@ -49,9 +57,11 @@ public struct GitHubProvider: UpdateProvider {
             switch feeds[hint.repository] {
             case let .success(feed)?:
                 let beta = !preferences[app].channels.isDisjoint(with: ["beta", "prerelease", "alpha"])
-                guard let release = feed.newest(tagPrefix: hint.tagPrefix, includePrereleases: beta),
-                      let version = release.version
-                else {
+                var found = feed.newest(tagPrefix: hint.tagPrefix, includePrereleases: beta)
+                // The feed holds only the newest ~10 releases; when they are
+                // all pre-releases or other products, ask for "latest".
+                if found == nil, !beta { found = await latestRelease(hint.repository, tagPrefix: hint.tagPrefix) }
+                guard let release = found, let version = release.version else {
                     report.issues.append(SourceIssue(source: .github, message: "\(hint.repository) has no recent release\(hint.tagPrefix.map { " tagged \($0)…" } ?? "")", appID: app.id))
                     continue
                 }
@@ -97,7 +107,25 @@ public struct GitHubProvider: UpdateProvider {
         return nil
     }
 
-    private func feed(_ repository: String) async -> Result<GitHubReleaseFeed, Error> {
+    /// Follows github.com/<repo>/releases/latest to the newest stable
+    /// release's tag page. No API token needed.
+    func latestRelease(_ repository: String, tagPrefix: String?) async -> GitHubReleaseFeed.Release? {
+        guard let url = URL(string: "https://github.com/\(repository)/releases/latest") else { return nil }
+        var request = URLRequest(url: url)
+        request.httpMethod = "HEAD"
+        guard let (_, response) = try? await cache.fetcher.send(request),
+              (200..<400).contains(response.statusCode),
+              let final = response.url?.absoluteString,
+              let range = final.range(of: "/releases/tag/")
+        else { return nil }
+        let tag = String(final[range.upperBound...]).removingPercentEncoding ?? ""
+        let release = GitHubReleaseFeed.Release(tag: tag, url: response.url)
+        guard let version = release.version.flatMap(AppVersion.init), !version.isPrerelease else { return nil }
+        if let tagPrefix, release.tagPrefix.lowercased() != tagPrefix.lowercased() { return nil }
+        return release
+    }
+
+    func feed(_ repository: String) async -> Result<GitHubReleaseFeed, Error> {
         guard let url = URL(string: "https://github.com/\(repository)/releases.atom") else {
             return .failure(URLError(.badURL))
         }

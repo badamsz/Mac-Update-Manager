@@ -20,11 +20,15 @@ public struct CheckRun: Sendable, Codable {
 /// Runs every provider at once and resolves each app.
 public struct UpdateChecker: Sendable {
     public var providers: [any UpdateProvider]
+    /// Asked only about apps the main providers found nothing for (winget).
+    public var fallbackProviders: [any UpdateProvider]
     public var resolver: Resolver
     public var preferences: Preferences
 
-    public init(providers: [any UpdateProvider], resolver: Resolver = Resolver(), preferences: Preferences = Preferences()) {
+    public init(providers: [any UpdateProvider], fallbackProviders: [any UpdateProvider] = [],
+                resolver: Resolver = Resolver(), preferences: Preferences = Preferences()) {
         self.providers = providers
+        self.fallbackProviders = fallbackProviders
         self.resolver = resolver
         self.preferences = preferences
     }
@@ -39,12 +43,15 @@ public struct UpdateChecker: Sendable {
         let githubCache = CachedFetcher(fetcher: fetcher, directory: cacheDirectory.appendingPathComponent("github"), maxAge: 60 * 60)
         let store = CaskCatalogStore(cache: cache)
         let channels = preferences.channels
+        let github = GitHubProvider(cache: githubCache, store: store, preferences: preferences)
         return UpdateChecker(providers: [
             AppStoreProvider(fetcher: fetcher),
             SparkleProvider(fetcher: fetcher, channels: channels),
             ElectronProvider(fetcher: fetcher, channels: channels),
             HomebrewCaskProvider(store: store, preferences: preferences),
-            GitHubProvider(cache: githubCache, store: store, preferences: preferences),
+            github,
+        ], fallbackProviders: [
+            WingetProvider(github: github),
         ], preferences: preferences)
     }
 
@@ -69,6 +76,29 @@ public struct UpdateChecker: Sendable {
         for report in reports {
             for (id, list) in report.candidates { merged[id, default: []] += list }
             issues += report.issues
+        }
+
+        // Fallbacks for apps nothing recognised by more than a name guess.
+        if !fallbackProviders.isEmpty {
+            let unmatched = inventory.apps.filter { app in
+                !app.isAppleSystemApp && !preferences[app].ignored
+                    && (merged[app.id] ?? []).allSatisfy { $0.matchStrength < .name }
+            }
+            if !unmatched.isEmpty {
+                let rest = Inventory(apps: unmatched, installedCaskTokens: inventory.installedCaskTokens)
+                let more = await withTaskGroup(of: ProviderReport.self) { group in
+                    for provider in fallbackProviders {
+                        group.addTask { await provider.check(rest) }
+                    }
+                    var all: [ProviderReport] = []
+                    for await report in group { all.append(report) }
+                    return all
+                }
+                for report in more {
+                    for (id, list) in report.candidates { merged[id, default: []] += list }
+                    issues += report.issues
+                }
+            }
         }
 
         let results = inventory.apps.map { app in

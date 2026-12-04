@@ -21,7 +21,7 @@ public struct HomebrewFormulae: Sendable {
         public var errorDescription: String? {
             switch self {
             case .brewMissing: "Homebrew is not installed."
-            case let .brewFailed(code, message): "brew exited with \(code): \(message)"
+            case let .brewFailed(code, message): "exited with \(code): \(message)"
             }
         }
     }
@@ -67,7 +67,10 @@ public struct HomebrewFormulae: Sendable {
         }.sorted { $0.name < $1.name }
     }
 
-    static func run(_ executable: String, _ arguments: [String]) async throws -> Data {
+    /// Runs a helper tool and returns its standard output. Fails on a
+    /// non-zero exit, with standard error as the message, or after
+    /// `timeout` seconds.
+    static func run(_ executable: String, _ arguments: [String], environment: [String: String] = [:], timeout: TimeInterval = 300) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: executable)
@@ -75,7 +78,10 @@ public struct HomebrewFormulae: Sendable {
             var env = ProcessInfo.processInfo.environment
             env["HOMEBREW_NO_AUTO_UPDATE"] = "1"
             env["HOMEBREW_NO_ANALYTICS"] = "1"
+            env.merge(environment) { $1 }
             process.environment = env
+            let watchdog = DispatchWorkItem { if process.isRunning { process.terminate() } }
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: watchdog)
             let out = Pipe(), err = Pipe()
             process.standardOutput = out
             process.standardError = err
@@ -83,6 +89,7 @@ public struct HomebrewFormulae: Sendable {
             let collector = OutputCollector()
             out.fileHandleForReading.readabilityHandler = { handle in collector.append(handle.availableData) }
             process.terminationHandler = { p in
+                watchdog.cancel()
                 out.fileHandleForReading.readabilityHandler = nil
                 collector.append(out.fileHandleForReading.readDataToEndOfFile())
                 let errText = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)

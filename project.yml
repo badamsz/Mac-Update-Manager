@@ -35,6 +35,22 @@ targets:
         copy:
           destination: wrapper
           subpath: Contents/Helpers
+    postBuildScripts:
+      # The winget-go helper (scripts/build-winget-go.sh) when it was built;
+      # without it the app simply has no winget source.
+      - name: Embed winget-go helper
+        basedOnDependencyAnalysis: false
+        script: |
+          helper="${SRCROOT}/build/helpers/winget-go"
+          dest="${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers"
+          if [ -x "$helper" ]; then
+            mkdir -p "$dest"
+            cp -f "$helper" "$dest/winget-go"
+            identity="${EXPANDED_CODE_SIGN_IDENTITY:--}"
+            codesign --force --options runtime --timestamp=none --sign "$identity" "$dest/winget-go"
+          else
+            echo "note: build/helpers/winget-go not found; building without the winget source (run scripts/build-winget-go.sh)"
+          fi
     info:
       path: MacUpdateManager/Info.plist
       properties:
@@ -58,6 +74,8 @@ targets:
         PRODUCT_MODULE_NAME: MacUpdateManager
         # Rendered from Design/AppIcon.svg by scripts/make-icon.sh.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # The helper-embedding script writes into the app bundle.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         ENABLE_HARDENED_RUNTIME: YES
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_IDENTITY: $(MUM_CODE_SIGN_IDENTITY)

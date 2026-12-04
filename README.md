@@ -12,7 +12,7 @@ Where [Latest](https://github.com/mangerlahn/Latest) only knows Mac App Store an
 | Homebrew formulae | `brew info --installed` (command-line tools) | Phase 1 |
 | Electron updater | `app-update.yml` in the bundle; reads the feed's `latest-mac.yml` | Phase 2 |
 | GitHub Releases | Repo from your mapping, the Electron config or the cask; read from the repo's releases Atom feed (no token, no rate limit) | Phase 2 |
-| winget catalog | Via a bundled [winget-go](https://github.com/badamsz/winget-go) helper; hints only | Phase 2 |
+| winget catalog | Bundled [winget-go](https://github.com/badamsz/winget-go) helper (`winget-go lookup`), only for apps nothing else recognises; exact-name matches, shown as Windows versions and never enough for "update available" on their own. A GitHub repository named in the winget manifest is checked too. | Phase 2 |
 
 Apps matched only by name are listed under **Needs Review**. In the inspector you can confirm or reject each source's match, ignore an app, follow its beta channel, or point it at a GitHub repository or Homebrew cask. These choices are saved in `~/Library/Application Support/com.badamsz.MacUpdateManager/preferences.json`, which `mum` reads too.
 
@@ -48,6 +48,12 @@ open MacUpdateManager.xcodeproj
 ```
 
 Without `Local.xcconfig` the app is signed ad hoc, which is fine for running it on your own Mac.
+
+To include the winget source, build the helper first (needs Go: `brew install go`). The commit it is built from is pinned in `Config/winget-go.ref`:
+
+```sh
+scripts/build-winget-go.sh      # writes build/helpers/winget-go; the Xcode build embeds it
+```
 
 ### Command line
 

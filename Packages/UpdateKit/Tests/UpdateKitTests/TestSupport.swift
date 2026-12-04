@@ -19,6 +19,8 @@ final class StubFetcher: HTTPFetching, @unchecked Sendable {
         var status: Int = 200
         var body: Data
         var headers: [String: String] = [:]
+        /// The URL after redirects, when it differs from the request's.
+        var finalURL: URL? = nil
     }
 
     private let lock = NSLock()
@@ -45,7 +47,7 @@ final class StubFetcher: HTTPFetching, @unchecked Sendable {
             return routes.last { $0.0(url) }?.1
         }
         guard let match else { throw URLError(.cannotFindHost) }
-        let response = HTTPURLResponse(url: request.url!, statusCode: match.status, httpVersion: "HTTP/1.1", headerFields: match.headers)!
+        let response = HTTPURLResponse(url: match.finalURL ?? request.url!, statusCode: match.status, httpVersion: "HTTP/1.1", headerFields: match.headers)!
         return (match.body, response)
     }
 }

@@ -66,6 +66,14 @@ jobs:
           echo "marketing=$marketing" >> "$GITHUB_OUTPUT"
           echo "Version $version (CFBundleShortVersionString $marketing, build $GITHUB_RUN_NUMBER)"
 
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Build the winget-go helper
+        run: scripts/build-winget-go.sh
+
       - name: Generate the Xcode project
         run: xcodegen generate
 

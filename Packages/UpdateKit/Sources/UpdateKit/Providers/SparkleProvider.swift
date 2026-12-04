@@ -78,6 +78,7 @@ public struct SparkleProvider: UpdateProvider {
                 pageURL: item.link,
                 releaseNotesURL: item.releaseNotesURL,
                 releaseNotes: item.descriptionHTML,
+                edSignature: item.isInformational ? nil : item.edSignature,
                 channel: item.channel
             ))
         } catch {

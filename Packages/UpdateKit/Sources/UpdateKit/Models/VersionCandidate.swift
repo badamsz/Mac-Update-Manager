@@ -81,6 +81,8 @@ public struct VersionCandidate: Hashable, Sendable, Codable {
     public var sha256: String?
     /// SHA-512 (base64) of the download, as electron-updater publishes it.
     public var sha512: String?
+    /// Sparkle's Ed25519 signature of the download (base64).
+    public var edSignature: String?
     /// The source says the app updates itself (Homebrew `auto_updates`).
     public var selfUpdating: Bool
     /// The release channel, nil for stable.
@@ -104,6 +106,7 @@ public struct VersionCandidate: Hashable, Sendable, Codable {
         releaseNotes: String? = nil,
         sha256: String? = nil,
         sha512: String? = nil,
+        edSignature: String? = nil,
         selfUpdating: Bool = false,
         channel: String? = nil,
         note: String? = nil,
@@ -120,6 +123,7 @@ public struct VersionCandidate: Hashable, Sendable, Codable {
         self.releaseNotes = releaseNotes
         self.sha256 = sha256
         self.sha512 = sha512
+        self.edSignature = edSignature
         self.selfUpdating = selfUpdating
         self.channel = channel
         self.note = note

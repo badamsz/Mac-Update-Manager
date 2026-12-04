@@ -1,0 +1,442 @@
+#if os(macOS)
+import AppKit
+import Foundation
+import Security
+
+/// Where an install has got to, for progress display.
+public enum InstallStage: String, Sendable, Equatable {
+    case preparing = "Preparing"
+    case downloading = "Downloading"
+    case verifying = "Verifying"
+    case extracting = "Unpacking"
+    case waitingToQuit = "Waiting for the app to quit"
+    case replacing = "Installing"
+    case runningHomebrew = "Running Homebrew"
+    case adopting = "Adopting into Homebrew"
+    case done = "Done"
+}
+
+public struct InstallOutcome: Sendable {
+    public var entry: HistoryEntry
+    /// One line for the user: what happened.
+    public var message: String
+}
+
+public enum InstallError: LocalizedError {
+    case needsManual(String)
+    case appStillRunning(String)
+    case noAppInDownload
+    case unknownArchive
+    case noMacAsset(String)
+    case commandFailed(String)
+    case swapFailed(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case let .needsManual(reason): reason
+        case let .appStillRunning(name): "\(name) did not quit. Save your work, quit it, and try again."
+        case .noAppInDownload: "The download does not contain the app."
+        case .unknownArchive: "The download is not a disk image, zip, tarball or installer package."
+        case let .noMacAsset(repo): "The GitHub release of \(repo) has no download for this Mac."
+        case let .commandFailed(message): message
+        case let .swapFailed(message): "The new version could not be put in place: \(message). The previous version was left where it was."
+        }
+    }
+}
+
+/// Runs a shell command as an administrator (asks for a password).
+public protocol PrivilegedRunner: Sendable {
+    func run(_ command: String, prompt: String) async throws
+}
+
+/// The standard macOS password prompt, through AppleScript.
+public struct AppleScriptPrivilegedRunner: PrivilegedRunner {
+    public init() {}
+
+    public func run(_ command: String, prompt: String) async throws {
+        let escaped = command.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        let promptText = prompt.replacingOccurrences(of: "\"", with: "'")
+        let source = "do shell script \"\(escaped)\" with prompt \"\(promptText)\" with administrator privileges"
+        try await MainActor.run {
+            var error: NSDictionary?
+            guard let script = NSAppleScript(source: source) else { throw InstallError.commandFailed("Could not prepare the administrator prompt.") }
+            script.executeAndReturnError(&error)
+            if let error {
+                if (error[NSAppleScript.errorNumber] as? Int) == -128 { throw InstallError.commandFailed("Cancelled.") }
+                throw InstallError.commandFailed(error[NSAppleScript.errorMessage] as? String ?? "The administrator command failed.")
+            }
+        }
+    }
+}
+
+/// Installs updates: downloads, verifies, swaps bundles, keeps history.
+public struct UpdateEngine: Sendable {
+    public var workDirectory: URL
+    public var historyURL: URL
+    public var privileged: any PrivilegedRunner
+    public var fetcher: any HTTPFetching
+    public var brewPath: String?
+    public var masPath: String?
+    /// How long to wait for a running app to quit.
+    public var quitTimeout: TimeInterval
+
+    public init(
+        workDirectory: URL = UpdateChecker.defaultCacheDirectory.appendingPathComponent("installs", isDirectory: true),
+        historyURL: URL = UpdateHistory.defaultURL,
+        privileged: any PrivilegedRunner = AppleScriptPrivilegedRunner(),
+        fetcher: any HTTPFetching = URLSessionFetcher(),
+        brewPath: String? = HomebrewFormulae.findBrew(),
+        masPath: String? = ["/opt/homebrew/bin/mas", "/usr/local/bin/mas"].first { FileManager.default.isExecutableFile(atPath: $0) },
+        quitTimeout: TimeInterval = 20
+    ) {
+        self.workDirectory = workDirectory
+        self.historyURL = historyURL
+        self.privileged = privileged
+        self.fetcher = fetcher
+        self.brewPath = brewPath
+        self.masPath = masPath
+        self.quitTimeout = quitTimeout
+    }
+
+    // MARK: Install
+
+    public func install(_ plan: UpdatePlan, progress: @escaping @Sendable (InstallStage) -> Void = { _ in }) async throws -> InstallOutcome {
+        progress(.preparing)
+        let outcome: InstallOutcome
+        switch plan.method {
+        case let .manual(_, reason):
+            throw InstallError.needsManual(reason)
+        case let .appStore(trackID, page):
+            outcome = try await updateFromAppStore(plan, trackID: trackID, page: page)
+        case let .homebrewCask(token):
+            progress(.runningHomebrew)
+            outcome = try await brewUpgrade(plan, token: token)
+        case let .githubRelease(repository, tag, version):
+            let assets = try await GitHubAssets(fetcher: fetcher).assets(repository: repository, tag: tag)
+            guard let url = GitHubAssets.pick(assets) else { throw InstallError.noMacAsset(repository) }
+            let spec = DownloadSpec(url: url, source: .github, version: version)
+            outcome = try await downloadAndInstall(plan, spec: spec, progress: progress)
+        case let .download(spec):
+            outcome = try await downloadAndInstall(plan, spec: spec, progress: progress)
+        }
+        var history = UpdateHistory.load(from: historyURL)
+        history.record(outcome.entry)
+        try? history.save(to: historyURL)
+        progress(.done)
+        return outcome
+    }
+
+    private func entry(_ plan: UpdatePlan, method: String, trashed: String? = nil, notes: [String] = []) -> HistoryEntry {
+        HistoryEntry(appName: plan.app.name, bundleIdentifier: plan.app.bundleIdentifier, appPath: plan.app.path,
+                     fromVersion: plan.app.displayVersion ?? "?", toVersion: plan.targetVersion, method: method,
+                     trashedPath: trashed, notes: notes)
+    }
+
+    private func updateFromAppStore(_ plan: UpdatePlan, trackID: String?, page: URL?) async throws -> InstallOutcome {
+        if let masPath, let trackID {
+            _ = try await run(masPath, ["upgrade", trackID])
+            return InstallOutcome(entry: entry(plan, method: "mas upgrade \(trackID)"), message: "Updated through the App Store.")
+        }
+        let url = trackID.flatMap { URL(string: "macappstore://apps.apple.com/app/id\($0)") } ?? page
+        guard let url else { throw InstallError.needsManual("Open the App Store to update \(plan.app.name).") }
+        await MainActor.run { _ = NSWorkspace.shared.open(url) }
+        return InstallOutcome(entry: entry(plan, method: "App Store"), message: "Opened \(plan.app.name) in the App Store; click Update there.")
+    }
+
+    private func brewUpgrade(_ plan: UpdatePlan, token: String) async throws -> InstallOutcome {
+        guard let brewPath else { throw InstallError.needsManual("Homebrew is not installed.") }
+        do {
+            _ = try await run(brewPath, ["upgrade", "--cask", token], environment: ["HOMEBREW_NO_ANALYTICS": "1", "HOMEBREW_NO_ENV_HINTS": "1"], timeout: 1800)
+        } catch {
+            let text = error.localizedDescription
+            if text.contains("sudo") || text.contains("password") {
+                throw InstallError.commandFailed("Homebrew needs an administrator password for \(token). Run `brew upgrade --cask \(token)` in Terminal.")
+            }
+            throw error
+        }
+        return InstallOutcome(entry: entry(plan, method: "brew upgrade --cask \(token)"), message: "Updated with Homebrew.")
+    }
+
+    // MARK: Download installs
+
+    private func downloadAndInstall(_ plan: UpdatePlan, spec: DownloadSpec, progress: @escaping @Sendable (InstallStage) -> Void) async throws -> InstallOutcome {
+        let fm = FileManager.default
+        let work = workDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: work, withIntermediateDirectories: true)
+        var keepWork = false
+        defer { if !keepWork { try? fm.removeItem(at: work) } }
+
+        progress(.downloading)
+        let file = try await download(spec, for: plan.app, into: work)
+
+        progress(.verifying)
+        try DownloadVerifier.verify(file, against: spec)
+        guard let kind = spec.kind ?? DownloadVerifier.sniff(file) else { throw InstallError.unknownArchive }
+
+        if kind == .pkg {
+            keepWork = true
+            return try await openPackage(file, plan: plan, spec: spec)
+        }
+
+        progress(.extracting)
+        let staging = work.appendingPathComponent("staging", isDirectory: true)
+        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+        let packageInImage = try await extract(file, kind: kind, into: staging, work: work)
+        if let packageInImage {
+            keepWork = true
+            return try await openPackage(packageInImage, plan: plan, spec: spec)
+        }
+        guard let newApp = findApp(in: staging, matching: plan.app) else { throw InstallError.noAppInDownload }
+        try checkReplacement(newApp, for: plan.app, spec: spec)
+
+        progress(.waitingToQuit)
+        let wasRunning = try await quit(plan.app)
+
+        progress(.replacing)
+        let trashed = try await swap(plan.app, with: newApp)
+
+        if wasRunning {
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = false
+            _ = try? await NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: plan.app.path), configuration: config)
+        }
+
+        var notes: [String] = []
+        if let token = plan.adoptCask, let brewPath {
+            progress(.adopting)
+            do {
+                _ = try await run(brewPath, ["install", "--cask", "--adopt", token], environment: HomebrewFormulae.quietBrew, timeout: 600)
+                notes.append("Adopted into Homebrew as \(token).")
+            } catch {
+                notes.append("Not adopted into Homebrew: \(error.localizedDescription)")
+            }
+        }
+        let message = "Updated to \(plan.targetVersion). The previous version is in the Trash." + (notes.isEmpty ? "" : " " + notes.joined(separator: " "))
+        return InstallOutcome(entry: entry(plan, method: "Download from \(spec.source.displayName) (\(spec.verification))", trashed: trashed, notes: notes),
+                              message: message)
+    }
+
+    private func download(_ spec: DownloadSpec, for app: InstalledApp, into work: URL) async throws -> URL {
+        var request = URLRequest(url: spec.url)
+        request.timeoutInterval = 60
+        switch spec.source {
+        case .sparkle: for (k, v) in SparkleProvider.headers(for: app) { request.setValue(v, forHTTPHeaderField: k) }
+        case .electron: request.setValue("electron-builder", forHTTPHeaderField: "User-Agent")
+        default: request.setValue(URLSessionFetcher.userAgent, forHTTPHeaderField: "User-Agent")
+        }
+        let (temp, response) = try await URLSession.shared.download(for: request)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw HTTPError.status(http.statusCode, spec.url)
+        }
+        let name = (response.suggestedFilename?.isEmpty == false ? response.suggestedFilename! : spec.url.lastPathComponent)
+            .replacingOccurrences(of: "/", with: "_")
+        let file = work.appendingPathComponent(name.isEmpty ? "download" : name)
+        try FileManager.default.moveItem(at: temp, to: file)
+        return file
+    }
+
+    /// Unpacks into `staging`. Returns an installer package when a disk
+    /// image holds one instead of an app.
+    private func extract(_ file: URL, kind: ArchiveKind, into staging: URL, work: URL) async throws -> URL? {
+        switch kind {
+        case .zip:
+            _ = try await run("/usr/bin/ditto", ["-x", "-k", file.path, staging.path])
+        case .tarGZ, .tarXZ, .tarBZ2:
+            _ = try await run("/usr/bin/tar", ["-xf", file.path, "-C", staging.path])
+        case .dmg:
+            let mount = work.appendingPathComponent("mount", isDirectory: true)
+            try FileManager.default.createDirectory(at: mount, withIntermediateDirectories: true)
+            // "Y" accepts a licence agreement shown on attach.
+            _ = try await run("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-noautoopen", "-noverify",
+                                                   "-mountpoint", mount.path, file.path], input: Data("Y\n".utf8))
+            defer { Task { _ = try? await run("/usr/bin/hdiutil", ["detach", mount.path, "-force"]) } }
+            if let app = findApp(in: mount, matching: nil, depth: 2) {
+                _ = try await run("/usr/bin/ditto", [app.path, staging.appendingPathComponent(app.lastPathComponent).path])
+                _ = try? await run("/usr/bin/hdiutil", ["detach", mount.path, "-force"])
+                return nil
+            }
+            if let pkg = Self.find(in: mount, depth: 2, where: { ["pkg", "mpkg"].contains($0.pathExtension.lowercased()) }) {
+                let copy = work.appendingPathComponent(pkg.lastPathComponent)
+                _ = try await run("/usr/bin/ditto", [pkg.path, copy.path])
+                _ = try? await run("/usr/bin/hdiutil", ["detach", mount.path, "-force"])
+                return copy
+            }
+            throw InstallError.noAppInDownload
+        case .pkg:
+            return file
+        }
+        return nil
+    }
+
+    /// The new bundle: same bundle ID first, then same file name, then the
+    /// only app present.
+    func findApp(in folder: URL, matching app: InstalledApp?, depth: Int = 3) -> URL? {
+        var apps: [URL] = []
+        Self.walk(folder, depth: depth) { url in
+            if url.pathExtension.lowercased() == "app" { apps.append(url); return false }
+            return true
+        }
+        guard let app else { return apps.first }
+        let scanner = InventoryScanner(searchRoots: [], caskroomRoots: [], readsTeamIdentifiers: false)
+        if let id = app.bundleIdentifier,
+           let match = apps.first(where: { scanner.readApp(at: $0)?.bundleIdentifier == id }) { return match }
+        if let match = apps.first(where: { $0.lastPathComponent == app.fileName }) { return match }
+        return apps.count == 1 ? apps[0] : nil
+    }
+
+    static func find(in folder: URL, depth: Int, where test: (URL) -> Bool) -> URL? {
+        var found: URL?
+        walk(folder, depth: depth) { url in
+            if found == nil, test(url) { found = url; return false }
+            return found == nil
+        }
+        return found
+    }
+
+    /// Visits entries breadth-first; `visit` returns whether to descend.
+    static func walk(_ folder: URL, depth: Int, _ visit: (URL) -> Bool) {
+        guard depth >= 0, let items = try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles])
+        else { return }
+        for item in items.sorted(by: { $0.path < $1.path }) {
+            let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            if values?.isSymbolicLink == true { continue }
+            if visit(item), values?.isDirectory == true { walk(item, depth: depth - 1, visit) }
+        }
+    }
+
+    /// The safety rules: valid code signature, same developer, same bundle
+    /// ID, and actually newer.
+    func checkReplacement(_ newApp: URL, for app: InstalledApp, spec: DownloadSpec) throws {
+        guard let new = InventoryScanner(searchRoots: [], caskroomRoots: []).readApp(at: newApp) else {
+            throw InstallError.noAppInDownload
+        }
+        if let id = app.bundleIdentifier, new.bundleIdentifier != id {
+            throw VerificationError.wrongBundle(expected: id, found: new.bundleIdentifier)
+        }
+        try CodeSignature.validate(newApp)
+        if let team = app.teamIdentifier {
+            guard new.teamIdentifier == team else { throw VerificationError.wrongTeam(expected: team, found: new.teamIdentifier) }
+        } else if spec.verification == "code signature only" {
+            throw VerificationError.unverifiable
+        }
+        // Newer by version, or by build when the version is unchanged.
+        let installed = app.shortVersion ?? app.buildVersion ?? ""
+        let found = new.shortVersion ?? new.buildVersion ?? ""
+        switch AppVersion.compare(found, installed) {
+        case .orderedDescending?: return
+        case .orderedSame?:
+            if let b1 = app.buildVersion, let b2 = new.buildVersion, AppVersion.compare(b2, b1) == .orderedDescending { return }
+            throw VerificationError.olderVersion(installed: installed, found: found)
+        case .orderedAscending?:
+            throw VerificationError.olderVersion(installed: installed, found: found)
+        case nil:
+            return // Unparseable versions: the signature checks above decide.
+        }
+    }
+
+    /// Asks the app to quit (never forces it). Returns whether it was running.
+    private func quit(_ app: InstalledApp) async throws -> Bool {
+        let path = URL(fileURLWithPath: app.path).standardizedFileURL.path
+        let running = await MainActor.run {
+            NSWorkspace.shared.runningApplications.filter { $0.bundleURL?.standardizedFileURL.path == path }
+        }
+        guard !running.isEmpty else { return false }
+        await MainActor.run { running.forEach { $0.terminate() } }
+        let deadline = Date().addingTimeInterval(quitTimeout)
+        while Date() < deadline {
+            let stillRunning = await MainActor.run { running.contains { !$0.isTerminated } }
+            if !stillRunning { return true }
+            try await Task.sleep(nanoseconds: 500_000_000)
+        }
+        throw InstallError.appStillRunning(app.name)
+    }
+
+    /// Moves the installed bundle to the Trash and the new one into its
+    /// place. Uses an administrator prompt when the folder needs it, and
+    /// puts the old bundle back if the move fails.
+    private func swap(_ app: InstalledApp, with newApp: URL) async throws -> String? {
+        let fm = FileManager.default
+        let destination = URL(fileURLWithPath: app.path)
+        var trashedURL: NSURL?
+        do {
+            try fm.trashItem(at: destination, resultingItemURL: &trashedURL)
+        } catch {
+            return try await privilegedSwap(app, with: newApp)
+        }
+        do {
+            try fm.moveItem(at: newApp, to: destination)
+        } catch {
+            if let back = trashedURL as URL? { try? fm.moveItem(at: back, to: destination) }
+            throw InstallError.swapFailed(error.localizedDescription)
+        }
+        return (trashedURL as URL?)?.path
+    }
+
+    private func privilegedSwap(_ app: InstalledApp, with newApp: URL) async throws -> String {
+        let trash = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash", isDirectory: true)
+        let stamp = Int(Date().timeIntervalSince1970)
+        let base = (app.fileName as NSString).deletingPathExtension
+        let trashed = trash.appendingPathComponent("\(base) \(app.displayVersion ?? "old") \(stamp).app").path
+        func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let command = "/bin/mv \(q(app.path)) \(q(trashed)) && (/usr/bin/ditto \(q(newApp.path)) \(q(app.path)) || /bin/mv \(q(trashed)) \(q(app.path)))"
+        try await privileged.run(command, prompt: "Mac Update Manager needs your password to update \(app.name).")
+        guard FileManager.default.fileExists(atPath: app.path) else { throw InstallError.swapFailed("the app is missing after the move") }
+        return trashed
+    }
+
+    /// Checks an installer package's signature, then opens it in Installer
+    /// for the user to finish.
+    private func openPackage(_ pkg: URL, plan: UpdatePlan, spec: DownloadSpec) async throws -> InstallOutcome {
+        let output = String(decoding: try await run("/usr/sbin/pkgutil", ["--check-signature", pkg.path]), as: UTF8.self)
+        guard output.contains("signed by a developer certificate issued by Apple") || output.contains("Status: signed") else {
+            throw VerificationError.codeSignature("the installer package is not signed")
+        }
+        if let team = plan.app.teamIdentifier, !output.contains("(\(team))") {
+            throw VerificationError.wrongTeam(expected: team, found: nil)
+        }
+        let installer = URL(fileURLWithPath: "/System/Library/CoreServices/Installer.app")
+        _ = try await NSWorkspace.shared.open([pkg], withApplicationAt: installer, configuration: NSWorkspace.OpenConfiguration())
+        return InstallOutcome(entry: entry(plan, method: "Installer package from \(spec.source.displayName)", notes: ["Opened in Installer."]),
+                              message: "The installer package was checked and opened in Installer; finish the installation there.")
+    }
+
+    // MARK: Restore
+
+    /// Puts the previous version back from the Trash; the newer one goes to
+    /// the Trash in its place.
+    public func restore(_ entry: HistoryEntry) async throws {
+        guard let trashedPath = entry.trashedPath, FileManager.default.fileExists(atPath: trashedPath) else {
+            throw InstallError.commandFailed("The previous version is no longer in the Trash.")
+        }
+        let fm = FileManager.default
+        let destination = URL(fileURLWithPath: entry.appPath)
+        do {
+            if fm.fileExists(atPath: destination.path) { try fm.trashItem(at: destination, resultingItemURL: nil) }
+            try fm.moveItem(at: URL(fileURLWithPath: trashedPath), to: destination)
+        } catch {
+            func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+            let aside = fm.homeDirectoryForCurrentUser.appendingPathComponent(".Trash/\(entry.appName) \(entry.toVersion) \(Int(Date().timeIntervalSince1970)).app").path
+            try await privileged.run("( [ ! -e \(q(entry.appPath)) ] || /bin/mv \(q(entry.appPath)) \(q(aside)) ) && /bin/mv \(q(trashedPath)) \(q(entry.appPath))",
+                                     prompt: "Mac Update Manager needs your password to restore \(entry.appName).")
+        }
+        var history = UpdateHistory.load(from: historyURL)
+        if let i = history.entries.firstIndex(where: { $0.id == entry.id }) {
+            history.entries[i].restored = true
+            try? history.save(to: historyURL)
+        }
+    }
+
+    // MARK: Helpers
+
+    @discardableResult
+    private func run(_ tool: String, _ arguments: [String], environment: [String: String] = [:], timeout: TimeInterval = 600, input: Data? = nil) async throws -> Data {
+        do {
+            return try await HomebrewFormulae.run(tool, arguments, environment: environment, timeout: timeout, input: input)
+        } catch let HomebrewFormulae.Failure.brewFailed(code, message) {
+            let name = (tool as NSString).lastPathComponent
+            throw InstallError.commandFailed("\(name) failed (\(code)): \(message.split(separator: "\n").suffix(3).joined(separator: " "))")
+        }
+    }
+}
+#endif

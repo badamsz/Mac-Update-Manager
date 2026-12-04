@@ -125,6 +125,7 @@ public struct InventoryScanner: Sendable {
             shortVersion: string("CFBundleShortVersionString"),
             buildVersion: string("CFBundleVersion"),
             sparkleFeedURL: string("SUFeedURL").flatMap { URL(string: $0) },
+            sparklePublicKey: string("SUPublicEDKey"),
             isAppStoreApp: fm.fileExists(atPath: receipt),
             hasElectronUpdater: fm.fileExists(atPath: electron),
             minimumSystemVersion: string("LSMinimumSystemVersion")

@@ -1,0 +1,102 @@
+import Foundation
+
+/// The container a download comes in.
+public enum ArchiveKind: String, Codable, Sendable, Hashable {
+    case dmg, zip, tarGZ, tarXZ, tarBZ2, pkg
+
+    /// From the file name; nil when the name does not say (e.g. a
+    /// redirecting URL), in which case the downloaded bytes decide.
+    public static func guess(_ name: String) -> ArchiveKind? {
+        let n = name.lowercased()
+        if n.hasSuffix(".dmg") { return .dmg }
+        if n.hasSuffix(".zip") { return .zip }
+        if n.hasSuffix(".pkg") || n.hasSuffix(".mpkg") { return .pkg }
+        if n.hasSuffix(".tar.gz") || n.hasSuffix(".tgz") { return .tarGZ }
+        if n.hasSuffix(".tar.xz") || n.hasSuffix(".txz") { return .tarXZ }
+        if n.hasSuffix(".tar.bz2") || n.hasSuffix(".tbz") { return .tarBZ2 }
+        return nil
+    }
+}
+
+/// A download that should contain the new version of an app.
+public struct DownloadSpec: Codable, Sendable, Hashable {
+    public var url: URL
+    public var source: UpdateSource
+    public var version: String
+    public var sha256: String?
+    /// Base64, as electron-updater publishes it.
+    public var sha512: String?
+    /// Sparkle's Ed25519 signature (base64) and the app's public key.
+    public var edSignature: String?
+    public var edPublicKey: String?
+    public var kind: ArchiveKind?
+
+    public init(url: URL, source: UpdateSource, version: String, sha256: String? = nil, sha512: String? = nil,
+                edSignature: String? = nil, edPublicKey: String? = nil, kind: ArchiveKind? = nil) {
+        self.url = url
+        self.source = source
+        self.version = version
+        self.sha256 = sha256
+        self.sha512 = sha512
+        self.edSignature = edSignature
+        self.edPublicKey = edPublicKey
+        self.kind = kind ?? ArchiveKind.guess(url.lastPathComponent)
+    }
+
+    /// What the download is checked with before the code signature.
+    public var verification: String {
+        if edSignature != nil, edPublicKey != nil { return "Sparkle signature" }
+        if sha512 != nil { return "SHA-512" }
+        if sha256 != nil { return "SHA-256" }
+        return "code signature only"
+    }
+}
+
+/// How an app will be updated.
+public enum UpdateMethod: Codable, Sendable, Hashable {
+    /// Through the Mac App Store (or the `mas` command when installed).
+    case appStore(trackID: String?, page: URL?)
+    /// `brew upgrade --cask <token>`, for apps Homebrew installed.
+    case homebrewCask(token: String)
+    /// Download, verify and replace the bundle.
+    case download(DownloadSpec)
+    /// A GitHub release whose assets are listed when installing.
+    case githubRelease(repository: String, tag: String, version: String)
+    /// The app's own updater or the vendor's page does it.
+    case manual(page: URL?, reason: String)
+
+    public var summary: String {
+        switch self {
+        case .appStore: "Mac App Store"
+        case let .homebrewCask(token): "brew upgrade --cask \(token)"
+        case let .download(spec): "Download from \(spec.source.displayName), checked by \(spec.verification) and code signature"
+        case let .githubRelease(repo, tag, _): "Download from GitHub release \(repo) \(tag), checked by code signature"
+        case let .manual(_, reason): reason
+        }
+    }
+
+    public var isAutomatic: Bool {
+        switch self {
+        case .manual: false
+        default: true
+        }
+    }
+}
+
+/// What will happen to one app.
+public struct UpdatePlan: Codable, Sendable, Hashable, Identifiable {
+    public var id: String { app.id }
+    public var app: InstalledApp
+    public var targetVersion: String
+    public var method: UpdateMethod
+    /// A Homebrew cask to adopt the app into after a successful download
+    /// install, so that Homebrew updates it from then on.
+    public var adoptCask: String?
+
+    public init(app: InstalledApp, targetVersion: String, method: UpdateMethod, adoptCask: String? = nil) {
+        self.app = app
+        self.targetVersion = targetVersion
+        self.method = method
+        self.adoptCask = adoptCask
+    }
+}

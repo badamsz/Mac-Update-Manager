@@ -30,7 +30,7 @@ public struct HomebrewFormulae: Sendable {
     /// data first, so this can take a few seconds.
     public func installed() async throws -> [CLIToolResult] {
         guard let brewPath else { throw Failure.brewMissing }
-        let data = try await Self.run(brewPath, ["info", "--json=v2", "--installed"])
+        let data = try await Self.run(brewPath, ["info", "--json=v2", "--installed"], environment: Self.quietBrew)
         return try Self.parse(data)
     }
 
@@ -67,17 +67,19 @@ public struct HomebrewFormulae: Sendable {
         }.sorted { $0.name < $1.name }
     }
 
+    /// For read-only brew calls: no auto-update, no analytics.
+    static let quietBrew = ["HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ANALYTICS": "1", "HOMEBREW_NO_ENV_HINTS": "1"]
+
     /// Runs a helper tool and returns its standard output. Fails on a
     /// non-zero exit, with standard error as the message, or after
-    /// `timeout` seconds.
-    static func run(_ executable: String, _ arguments: [String], environment: [String: String] = [:], timeout: TimeInterval = 300) async throws -> Data {
+    /// `timeout` seconds. `input` is written to its standard input.
+    static func run(_ executable: String, _ arguments: [String], environment: [String: String] = [:],
+                    timeout: TimeInterval = 300, input: Data? = nil) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: executable)
             process.arguments = arguments
             var env = ProcessInfo.processInfo.environment
-            env["HOMEBREW_NO_AUTO_UPDATE"] = "1"
-            env["HOMEBREW_NO_ANALYTICS"] = "1"
             env.merge(environment) { $1 }
             process.environment = env
             let watchdog = DispatchWorkItem { if process.isRunning { process.terminate() } }
@@ -99,8 +101,14 @@ public struct HomebrewFormulae: Sendable {
                     continuation.resume(throwing: Failure.brewFailed(p.terminationStatus, errText.trimmingCharacters(in: .whitespacesAndNewlines)))
                 }
             }
+            let stdin = Pipe()
+            if input != nil { process.standardInput = stdin }
             do {
                 try process.run()
+                if let input {
+                    try? stdin.fileHandleForWriting.write(contentsOf: input)
+                    try? stdin.fileHandleForWriting.close()
+                }
             } catch {
                 continuation.resume(throwing: error)
             }

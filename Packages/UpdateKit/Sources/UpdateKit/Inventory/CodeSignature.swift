@@ -23,4 +23,24 @@ public enum CodeSignature {
         return nil
         #endif
     }
+
+    /// Throws unless the bundle's signature is intact (all architectures,
+    /// nested code, strict). Does not check notarization.
+    public static func validate(_ url: URL) throws {
+        #if canImport(Security) && os(macOS)
+        var staticCode: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(url as CFURL, [], &staticCode) == errSecSuccess, let code = staticCode else {
+            throw VerificationError.codeSignature("not signed")
+        }
+        let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode)
+        var error: Unmanaged<CFError>?
+        let status = SecStaticCodeCheckValidityWithErrors(code, flags, nil, &error)
+        guard status == errSecSuccess else {
+            let detail = error.map { CFErrorCopyDescription($0.takeRetainedValue()) as String } ?? "OSStatus \(status)"
+            throw VerificationError.codeSignature(detail)
+        }
+        #else
+        throw VerificationError.unsupported("Code signatures")
+        #endif
+    }
 }

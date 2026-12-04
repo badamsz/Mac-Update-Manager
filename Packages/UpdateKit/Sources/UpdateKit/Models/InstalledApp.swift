@@ -20,6 +20,9 @@ public struct InstalledApp: Identifiable, Hashable, Sendable, Codable {
     public var teamIdentifier: String?
     /// SUFeedURL from Info.plist, for apps that update with Sparkle.
     public var sparkleFeedURL: URL?
+    /// SUPublicEDKey from Info.plist: the Ed25519 key Sparkle updates are
+    /// signed with (base64).
+    public var sparklePublicKey: String?
     /// True when the bundle holds a Mac App Store receipt.
     public var isAppStoreApp: Bool
     /// True when the bundle holds an electron-updater `app-update.yml`.
@@ -36,6 +39,7 @@ public struct InstalledApp: Identifiable, Hashable, Sendable, Codable {
         buildVersion: String? = nil,
         teamIdentifier: String? = nil,
         sparkleFeedURL: URL? = nil,
+        sparklePublicKey: String? = nil,
         isAppStoreApp: Bool = false,
         hasElectronUpdater: Bool = false,
         minimumSystemVersion: String? = nil
@@ -48,6 +52,7 @@ public struct InstalledApp: Identifiable, Hashable, Sendable, Codable {
         self.buildVersion = buildVersion
         self.teamIdentifier = teamIdentifier
         self.sparkleFeedURL = sparkleFeedURL
+        self.sparklePublicKey = sparklePublicKey
         self.isAppStoreApp = isAppStoreApp
         self.hasElectronUpdater = hasElectronUpdater
         self.minimumSystemVersion = minimumSystemVersion

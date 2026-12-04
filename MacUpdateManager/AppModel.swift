@@ -13,6 +13,7 @@ final class AppModel {
         case all = "All Apps"
         case unsupported = "Unsupported"
         case ignored = "Ignored"
+        case history = "History"
         case tools = "Command-Line Tools"
 
         var id: Self { self }
@@ -24,6 +25,7 @@ final class AppModel {
             case .all: "square.grid.2x2"
             case .unsupported: "questionmark.circle"
             case .ignored: "eye.slash"
+            case .history: "clock.arrow.circlepath"
             case .tools: "terminal"
             }
         }
@@ -35,6 +37,29 @@ final class AppModel {
     private(set) var isChecking = false
     private(set) var preferences = Preferences()
     private(set) var preferencesError: String?
+
+    // Installing
+    enum InstallState: Equatable {
+        case queued
+        case running(InstallStage)
+        case done(String)
+        case failed(String)
+
+        var isPending: Bool {
+            switch self {
+            case .queued, .running: true
+            case .done, .failed: false
+            }
+        }
+    }
+
+    private(set) var installStates: [String: InstallState] = [:]
+    private(set) var installedCasks: Set<String> = []
+    private(set) var history = UpdateHistory.load()
+    private(set) var isInstalling = false
+    var alertMessage: String?
+    private var queue: [UpdatePlan] = []
+    private let engine = UpdateEngine()
 
     var section: Section = .updates
     var searchText = ""
@@ -67,7 +92,7 @@ final class AppModel {
         case .all: results
         case .unsupported: results.filter { $0.status == .unsupported || $0.status == .unknown }
         case .ignored: results.filter { $0.status == .ignored }
-        case .tools: []
+        case .tools, .history: []
         }
         let query = searchText.trimmingCharacters(in: .whitespaces)
         let searched = query.isEmpty ? inSection : inSection.filter {
@@ -104,15 +129,15 @@ final class AppModel {
 
         let prefs = preferences
         // Disk scanning and catalog parsing stay off the main thread.
-        let appsTask = Task.detached(priority: .userInitiated) { () -> CheckRun in
+        let appsTask = Task.detached(priority: .userInitiated) { () -> (CheckRun, Set<String>) in
             let inventory = InventoryScanner().scan()
-            return await UpdateChecker.standard(preferences: prefs).check(inventory)
+            return (await UpdateChecker.standard(preferences: prefs).check(inventory), inventory.installedCaskTokens)
         }
         let toolsTask = Task.detached(priority: .utility) { () -> Result<[CLIToolResult], Error> in
             do { return .success(try await HomebrewFormulae().installed()) } catch { return .failure(error) }
         }
 
-        run = await appsTask.value
+        (run, installedCasks) = await appsTask.value
         switch await toolsTask.value {
         case let .success(list):
             tools = list
@@ -125,6 +150,71 @@ final class AppModel {
             self.selection = nil
         }
     }
+
+    // MARK: Installing
+
+    func plan(for result: AppCheckResult) -> UpdatePlan? {
+        UpdatePlanner(installedCasks: installedCasks).plan(result)
+    }
+
+    /// Updates that can be installed now: automatic, not already queued.
+    var installablePlans: [UpdatePlan] {
+        results.compactMap(plan(for:)).filter { plan in
+            plan.method.isAutomatic && installStates[plan.id]?.isPending != true
+        }
+    }
+
+    /// Queues updates; they install one at a time.
+    func install(_ plans: [UpdatePlan]) {
+        for plan in plans where installStates[plan.id]?.isPending != true {
+            installStates[plan.id] = .queued
+            queue.append(plan)
+        }
+        guard !isInstalling, !queue.isEmpty else { return }
+        Task { await drainQueue() }
+    }
+
+    func cancelQueued() {
+        for plan in queue { installStates[plan.id] = nil }
+        queue.removeAll()
+    }
+
+    private func drainQueue() async {
+        isInstalling = true
+        var installedAny = false
+        while !queue.isEmpty {
+            let plan = queue.removeFirst()
+            let id = plan.id
+            installStates[id] = .running(.preparing)
+            do {
+                let outcome = try await engine.install(plan) { stage in
+                    Task { @MainActor [weak self] in
+                        guard let self, case .running = self.installStates[id] else { return }
+                        self.installStates[id] = .running(stage)
+                    }
+                }
+                installStates[id] = .done(outcome.message)
+                installedAny = true
+            } catch {
+                installStates[id] = .failed(error.localizedDescription)
+            }
+            history = UpdateHistory.load()
+        }
+        isInstalling = false
+        if installedAny { await check() }
+    }
+
+    func restore(_ entry: HistoryEntry) async {
+        do {
+            try await engine.restore(entry)
+        } catch {
+            alertMessage = "Could not restore \(entry.appName): \(error.localizedDescription)"
+        }
+        history = UpdateHistory.load()
+        await check()
+    }
+
+    func reloadHistory() { history = UpdateHistory.load() }
 
     // MARK: Per-app decisions
 

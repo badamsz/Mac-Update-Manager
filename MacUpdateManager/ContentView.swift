@@ -6,6 +6,7 @@ struct ContentView: View {
     @Environment(AppModel.self) private var model
     @State private var showInspector = true
     @State private var showIssues = false
+    @State private var confirmUpdateAll = false
 
     var body: some View {
         @Bindable var model = model
@@ -17,6 +18,7 @@ struct ContentView: View {
                     sidebarRow(.all, badge: 0)
                     sidebarRow(.unsupported, badge: model.unsupportedCount)
                     sidebarRow(.ignored, badge: model.ignoredCount)
+                    sidebarRow(.history, badge: 0)
                 }
                 Section("Homebrew") {
                     sidebarRow(.tools, badge: model.outdatedToolCount)
@@ -28,6 +30,8 @@ struct ContentView: View {
             Group {
                 if model.section == .tools {
                     ToolsTable()
+                } else if model.section == .history {
+                    HistoryView()
                 } else {
                     AppsTable()
                 }
@@ -36,7 +40,7 @@ struct ContentView: View {
         }
         .inspector(isPresented: $showInspector) {
             Group {
-                if model.section != .tools, let result = model.selectedResult {
+                if ![.tools, .history].contains(model.section), let result = model.selectedResult {
                     AppDetailView(result: result)
                 } else {
                     ContentUnavailableView("No Selection", systemImage: "app.dashed",
@@ -46,6 +50,23 @@ struct ContentView: View {
             .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
         }
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                let plans = model.installablePlans
+                Button {
+                    confirmUpdateAll = true
+                } label: {
+                    Label(plans.isEmpty ? "Update All" : "Update All (\(plans.count))", systemImage: "arrow.down.circle")
+                }
+                .help("Install every update Mac Update Manager can install itself")
+                .disabled(plans.isEmpty || model.isChecking)
+                .confirmationDialog("Install \(plans.count) updates?", isPresented: $confirmUpdateAll) {
+                    Button("Install \(plans.count) Updates") { model.install(plans) }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text(plans.map { "\($0.app.name) \($0.targetVersion)" }.joined(separator: ", ")
+                        + "\n\nRunning apps are asked to quit first. Previous versions go to the Trash and can be restored from History.")
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 if model.isChecking {
                     ProgressView().controlSize(.small)
@@ -67,6 +88,12 @@ struct ContentView: View {
             }
         }
         .navigationTitle(model.section.rawValue)
+        .alert("Mac Update Manager", isPresented: Binding(
+            get: { model.alertMessage != nil }, set: { if !$0 { model.alertMessage = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(model.alertMessage ?? "")
+        }
     }
 
     private func sidebarRow(_ section: AppModel.Section, badge: Int) -> some View {
@@ -79,6 +106,9 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 4) {
             if let error = model.preferencesError {
                 Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            }
+            if model.isInstalling {
+                Text("Installing updates…")
             }
             if model.isChecking {
                 Text("Checking…")
@@ -130,11 +160,23 @@ struct AppsTable: View {
                 if result.best != nil { ConfidenceView(confidence: result.confidence) }
             }
             .width(min: 70, ideal: 90)
-            TableColumn("Status", value: \.statusRank) { StatusLabel(status: $0.status) }
+            TableColumn("Status", value: \.statusRank) { result in
+                if let state = model.installStates[result.id] {
+                    InstallStateLabel(state: state)
+                } else {
+                    StatusLabel(status: result.status)
+                }
+            }
                 .width(min: 150, ideal: 170)
         }
         .contextMenu(forSelectionType: AppCheckResult.ID.self) { ids in
             if let id = ids.first {
+                if let result = model.visibleResults.first(where: { $0.id == id }),
+                   let plan = model.plan(for: result), plan.method.isAutomatic,
+                   model.installStates[id]?.isPending != true {
+                    Button("Update to \(plan.targetVersion)") { model.install([plan]) }
+                    Divider()
+                }
                 Button("Reveal in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: id)])
                 }

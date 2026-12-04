@@ -12,6 +12,7 @@ struct AppDetailView: View {
             VStack(alignment: .leading, spacing: 16) {
                 header
                 verdict
+                if let plan = model.plan(for: result) { InstallSection(plan: plan) }
                 if !result.candidates.isEmpty { sources }
                 if !result.rejected.isEmpty { rejected }
                 AppSettingsView(app: result.app)

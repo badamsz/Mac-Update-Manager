@@ -69,7 +69,10 @@ public enum UpdateMethod: Codable, Sendable, Hashable {
         switch self {
         case .appStore: "Mac App Store"
         case let .homebrewCask(token): "brew upgrade --cask \(token)"
-        case let .download(spec): "Download from \(spec.source.displayName), checked by \(spec.verification) and code signature"
+        case let .download(spec):
+            spec.verification == "code signature only"
+                ? "Download from \(spec.source.displayName), checked by code signature and Team ID"
+                : "Download from \(spec.source.displayName), checked by \(spec.verification) and code signature"
         case let .githubRelease(repo, tag, _): "Download from GitHub release \(repo) \(tag), checked by code signature"
         case let .manual(_, reason): reason
         }

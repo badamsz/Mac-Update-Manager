@@ -16,7 +16,17 @@ Where [Latest](https://github.com/mangerlahn/Latest) only knows Mac App Store an
 
 Apps matched only by name are listed under **Needs Review**. In the inspector you can confirm or reject each source's match, ignore an app, follow its beta channel, or point it at a GitHub repository or Homebrew cask. These choices are saved in `~/Library/Application Support/com.badamsz.MacUpdateManager/preferences.json`, which `mum` reads too.
 
-Phase 1 is read-only: it lists apps, the newest version, the source and a confidence level. Installing updates comes in Phase 3, after matching has proven accurate.
+## Installing updates
+
+**Update** in the inspector, **Update All** in the toolbar, or `mum update`. Updates install one at a time, each in the most trustworthy way available:
+
+1. Apps their vendor's updater manages (Microsoft AutoUpdate, Adobe, JetBrains Toolbox) are left to it; the App Store updates App Store apps (with `mas` when installed).
+2. Apps Homebrew installed: `brew upgrade --cask`.
+3. Otherwise the new version is downloaded, preferring a Sparkle feed (Ed25519 signature), then an Electron feed (SHA-512), then Homebrew's download (SHA-256), then the GitHub release. Updates that only winget suggests are never installed.
+
+Before anything is replaced, the new app must have a valid code signature from the **same developer (Team ID)** with the **same bundle ID** and a **newer version**. Running apps are asked to quit (never forced) and relaunched afterwards. The old version goes to the Trash and can be put back from **History** (or `mum restore`). Folders that need an administrator get the standard password prompt. Installer packages are signature-checked and then opened in Installer for you to finish. An app updated from Homebrew's download is then adopted into Homebrew (`brew install --cask --adopt`), so later updates go through `brew`.
+
+History is kept in `~/Library/Application Support/com.badamsz.MacUpdateManager/history.json`.
 
 ## How it decides
 
@@ -65,6 +75,11 @@ mum check --all    # every app
 mum check --json   # everything, as JSON
 mum scan           # just the inventory
 mum brew           # outdated Homebrew formulae
+mum update --all --dry-run   # how each update would be installed
+mum update Firefox VLC       # install some (asks first; --yes to skip)
+mum update --all             # install every update it can
+mum history                  # past updates
+mum restore 1                # put back the version before update 1
 ```
 
 From a clone of the repo, without the app:

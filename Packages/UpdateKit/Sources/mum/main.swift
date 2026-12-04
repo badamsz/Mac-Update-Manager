@@ -6,16 +6,26 @@ import UpdateKit
 //   mum scan  [--root DIR]... [--json]          list installed apps
 //   mum check [--root DIR]... [--json] [--all]  check for updates
 //   mum brew  [--json]                          outdated Homebrew formulae
+//   mum update [APP...|--all] [--dry-run] [--yes]  install updates
+//   mum history [--json]                        past updates
+//   mum restore N                               put back the version before update N
 
 let usage = """
 usage: mum scan  [--root DIR]... [--json]
        mum check [--root DIR]... [--inventory FILE] [--json] [--all]
        mum brew  [--json]
+       mum update [APP...|--all] [--dry-run] [--yes] [--json]
+       mum history [--json]
+       mum restore N
 
+  APP               an app name, file name or bundle ID (case-insensitive)
+  --dry-run         show how each update would be installed, change nothing
+  --yes             do not ask before installing
   --root DIR        search DIR for apps instead of /Applications and ~/Applications
   --inventory FILE  check the apps listed in FILE (from `mum scan --json`) instead of scanning
+  --results FILE    update: plan from a saved `mum check --json --all` instead of checking now
   --json      print JSON instead of a table
-  --all       list every app, not just updates and problems
+  --all       list every app (check), or update every app (update)
 """
 
 var arguments = Array(CommandLine.arguments.dropFirst())
@@ -27,8 +37,12 @@ arguments.removeFirst()
 
 var roots: [URL] = []
 var inventoryFile: String?
+var resultsFile: String?
 var json = false
 var showAll = false
+var dryRun = false
+var assumeYes = false
+var positional: [String] = []
 while !arguments.isEmpty {
     let arg = arguments.removeFirst()
     switch arg {
@@ -38,9 +52,15 @@ while !arguments.isEmpty {
     case "--inventory":
         guard !arguments.isEmpty else { print(usage); exit(2) }
         inventoryFile = (arguments.removeFirst() as NSString).expandingTildeInPath
+    case "--results":
+        guard !arguments.isEmpty else { print(usage); exit(2) }
+        resultsFile = (arguments.removeFirst() as NSString).expandingTildeInPath
     case "--json": json = true
     case "--all": showAll = true
+    case "--dry-run": dryRun = true
+    case "--yes", "-y": assumeYes = true
     case "-h", "--help": print(usage); exit(0)
+    case _ where !arg.hasPrefix("-"): positional.append(arg)
     default:
         FileHandle.standardError.write(Data("mum: unknown option \(arg)\n".utf8))
         exit(2)
@@ -85,7 +105,24 @@ case "scan":
     table(rows)
     print("\n\(inventory.apps.count) apps, \(inventory.installedCaskTokens.count) Homebrew casks installed")
 
-case "check":
+case "check", "update":
+    if command == "update", positional.isEmpty, !showAll {
+        FileHandle.standardError.write(Data("mum: name the apps to update, or pass --all\n".utf8))
+        exit(2)
+    }
+    if command == "check", !positional.isEmpty { print(usage); exit(2) }
+    if command == "update", let resultsFile {
+        do {
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            let saved = try decoder.decode(CheckRun.self, from: Data(contentsOf: URL(fileURLWithPath: resultsFile)))
+            await update(saved, inventory: Inventory(apps: saved.results.map(\.app)))
+            exit(0)
+        } catch {
+            FileHandle.standardError.write(Data("mum: cannot read \(resultsFile): \(error)\n".utf8))
+            exit(1)
+        }
+    }
     let inventory: Inventory
     if let inventoryFile {
         do {
@@ -105,6 +142,10 @@ case "check":
         exit(1)
     }
     let run = await UpdateChecker.standard(preferences: preferences).check(inventory)
+    if command == "update" {
+        await update(run, inventory: inventory)
+        exit(0)
+    }
     if json { printJSON(run); exit(0) }
     let order: [UpdateStatus] = [.updateAvailable, .possiblyNewer, .unknown, .unsupported, .upToDate, .system, .ignored]
     let shown = run.results
@@ -129,6 +170,39 @@ case "check":
         print("\(run.issues.count) source problems (use --json for details)")
     }
 
+case "history":
+    let history = UpdateHistory.load()
+    if json { printJSON(history.entries); exit(0) }
+    var rows = [["#", "Date", "App", "From", "To", "How", "Restorable"]]
+    let formatter = DateFormatter()
+    formatter.dateStyle = .short
+    formatter.timeStyle = .short
+    for (i, e) in history.entries.enumerated() {
+        rows.append(["\(i + 1)", formatter.string(from: e.date), e.appName, e.fromVersion, e.toVersion, e.method,
+                     e.restored ? "restored" : (e.canRestore ? "yes" : "")])
+    }
+    table(rows)
+
+case "restore":
+    #if os(macOS)
+    let history = UpdateHistory.load()
+    guard let n = positional.first.flatMap(Int.init), (1...history.entries.count).contains(n) else {
+        FileHandle.standardError.write(Data("mum: give the number of an update from `mum history`\n".utf8))
+        exit(2)
+    }
+    let entry = history.entries[n - 1]
+    do {
+        try await UpdateEngine().restore(entry)
+        print("Restored \(entry.appName) \(entry.fromVersion). Version \(entry.toVersion) is in the Trash.")
+    } catch {
+        FileHandle.standardError.write(Data("mum: \(error.localizedDescription)\n".utf8))
+        exit(1)
+    }
+    #else
+    FileHandle.standardError.write(Data("mum: restoring needs macOS\n".utf8))
+    exit(1)
+    #endif
+
 case "brew":
     do {
         let tools = try await HomebrewFormulae().installed()
@@ -146,4 +220,73 @@ case "brew":
 default:
     print(usage)
     exit(2)
+}
+
+// MARK: update
+
+nonisolated func matches(_ app: InstalledApp, _ query: String) -> Bool {
+    let q = query.lowercased()
+    let fileStem = (app.fileName as NSString).deletingPathExtension.lowercased()
+    return app.name.lowercased() == q || fileStem == q || app.bundleIdentifier?.lowercased() == q
+}
+
+@MainActor func update(_ run: CheckRun, inventory: Inventory) async {
+    var results = run.results
+    if !positional.isEmpty {
+        var picked: [AppCheckResult] = []
+        for query in positional {
+            let found = results.filter { matches($0.app, query) }
+            if found.isEmpty {
+                FileHandle.standardError.write(Data("mum: no installed app called \(query)\n".utf8))
+                exit(2)
+            }
+            for r in found {
+                if r.status != .updateAvailable {
+                    print("\(r.app.name): \(r.status.displayName.lowercased()), nothing to install.")
+                }
+                picked.append(r)
+            }
+        }
+        results = picked
+    }
+    let planner = UpdatePlanner(installedCasks: inventory.installedCaskTokens)
+    let plans = results.compactMap(planner.plan)
+    if json { printJSON(plans); return }
+    if plans.isEmpty { print("No updates to install."); return }
+
+    var rows = [["App", "Installed", "New", "How"]]
+    for p in plans {
+        var how = p.method.summary
+        if let token = p.adoptCask { how += "; then adopt into Homebrew as \(token)" }
+        rows.append([p.app.name, p.app.displayVersion ?? "?", p.targetVersion, how])
+    }
+    table(rows)
+    let automatic = plans.filter(\.method.isAutomatic)
+    print("\n\(automatic.count) of \(plans.count) can be installed by Mac Update Manager.")
+    if dryRun || automatic.isEmpty { return }
+
+    #if os(macOS)
+    if !assumeYes {
+        print("Running apps will be asked to quit; previous versions go to the Trash. Install? [y/N] ", terminator: "")
+        guard let answer = readLine(), ["y", "yes"].contains(answer.lowercased()) else { print("Nothing installed."); return }
+    }
+    let engine = UpdateEngine()
+    var failed = 0
+    for plan in automatic {
+        print("\(plan.app.name) \(plan.targetVersion): ", terminator: "")
+        fflush(stdout)
+        do {
+            let outcome = try await engine.install(plan) { stage in
+                if stage != .done { print("\(stage.rawValue.lowercased())… ", terminator: ""); fflush(stdout) }
+            }
+            print("\n  \(outcome.message)")
+        } catch {
+            failed += 1
+            print("\n  failed: \(error.localizedDescription)")
+        }
+    }
+    if failed > 0 { exit(1) }
+    #else
+    print("Installing needs macOS.")
+    #endif
 }

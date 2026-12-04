@@ -52,4 +52,20 @@ final class SecondMacTests: XCTestCase {
         XCTAssertEqual(same.status, .upToDate)
         XCTAssertEqual(same.confidence, .low)
     }
+
+    func testStaleCaskIsAFloorNotTheNewestVersion() {
+        let makemkv = InstalledApp.make("MakeMKV", version: "v1.18.4", bundleID: "com.makemkv.MakeMKV")
+        let stale = VersionCandidate(source: .homebrewCask, version: "v1.18.4", matchStrength: .verified, identifier: "makemkv",
+                                     note: "Homebrew stopped tracking this app (fails gatekeeper check), so newer releases may exist.", isStale: true)
+        let alone = Resolver().resolve(makemkv, candidates: [stale])
+        XCTAssertEqual(alone.status, .upToDate)
+        XCTAssertEqual(alone.confidence, .low)
+        XCTAssertTrue(alone.explanation.contains("last version"), alone.explanation)
+
+        let withWinget = Resolver().resolve(makemkv, candidates: [
+            stale, VersionCandidate(source: .winget, version: "v2.0.0", matchStrength: .hint, identifier: "GuinpinSoft.MakeMKV"),
+        ])
+        XCTAssertEqual(withWinget.status, .possiblyNewer)
+        XCTAssertTrue(withWinget.explanation.contains("for Windows"), withWinget.explanation)
+    }
 }

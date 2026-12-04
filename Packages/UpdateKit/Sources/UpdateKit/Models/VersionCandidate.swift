@@ -88,6 +88,9 @@ public struct VersionCandidate: Hashable, Sendable, Codable {
     /// Something the user should know, e.g. "Homebrew marks this app as
     /// discontinued."
     public var note: String?
+    /// The source stopped tracking the app for another reason than it
+    /// being discontinued, so its version may be out of date.
+    public var isStale: Bool
 
     public init(
         source: UpdateSource,
@@ -103,7 +106,8 @@ public struct VersionCandidate: Hashable, Sendable, Codable {
         sha512: String? = nil,
         selfUpdating: Bool = false,
         channel: String? = nil,
-        note: String? = nil
+        note: String? = nil,
+        isStale: Bool = false
     ) {
         self.source = source
         self.version = version
@@ -119,6 +123,7 @@ public struct VersionCandidate: Hashable, Sendable, Codable {
         self.selfUpdating = selfUpdating
         self.channel = channel
         self.note = note
+        self.isStale = isStale
     }
 
     public var parsedVersion: AppVersion? { AppVersion(version) }

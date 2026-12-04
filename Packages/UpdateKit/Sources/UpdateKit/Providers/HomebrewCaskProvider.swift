@@ -45,7 +45,8 @@ public struct HomebrewCaskProvider: UpdateProvider {
                 sha256: cask.sha256,
                 selfUpdating: cask.autoUpdates,
                 channel: cask.token.split(separator: "@").dropFirst().first.map(String.init),
-                note: Self.note(for: cask)
+                note: Self.note(for: cask),
+                isStale: (cask.disabled || cask.deprecated) && cask.deprecationReason != "discontinued"
             ), for: app)
         }
         return report
@@ -55,8 +56,8 @@ public struct HomebrewCaskProvider: UpdateProvider {
         guard cask.deprecated || cask.disabled else { return nil }
         switch cask.deprecationReason {
         case "discontinued"?: return "Homebrew marks this app as discontinued; there will be no further updates."
-        case let reason?: return "Homebrew no longer updates this app (\(reason.replacingOccurrences(of: "_", with: " ")))."
-        case nil: return "Homebrew no longer updates this app."
+        case let reason?: return "Homebrew stopped tracking this app (\(reason.replacingOccurrences(of: "_", with: " "))), so newer releases may exist."
+        case nil: return "Homebrew stopped tracking this app, so newer releases may exist."
         }
     }
 

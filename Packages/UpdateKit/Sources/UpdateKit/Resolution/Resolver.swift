@@ -98,6 +98,17 @@ public struct Resolver: Sendable {
             outsideNote = " \(newer.source.displayName) lists \(describe(newer, against: app)) outside the App Store."
         }
 
+        // A version from a source that stopped tracking the app is a floor,
+        // not the newest version.
+        if best.isStale, order != .orderedDescending {
+            if let newer = ranked.first(where: { $0 != best && compare($0, with: app) == .orderedDescending }) {
+                let what = newer.source == .winget ? "\(newer.version) for Windows" : newer.version
+                return result(.possiblyNewer, .low, best: newer,
+                              "\(newer.source.displayName) lists \(what); \(sourceName) last tracked \(best.version).")
+            }
+            return result(.upToDate, .low, best: best, "\(installed) matches the last version \(sourceName) tracked.")
+        }
+
         switch order {
         case .orderedDescending:
             if best.source == .winget {

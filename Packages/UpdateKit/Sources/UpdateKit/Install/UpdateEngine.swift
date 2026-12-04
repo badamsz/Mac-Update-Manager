@@ -193,12 +193,13 @@ public struct UpdateEngine: Sendable {
         let wasRunning = try await quit(plan.app)
 
         progress(.replacing)
-        let trashed = try await swap(plan.app, with: newApp)
+        let destination = Self.destination(for: plan.app, newBundleName: newApp.lastPathComponent)
+        let trashed = try await swap(plan.app, with: newApp, to: destination)
 
         if wasRunning {
             let config = NSWorkspace.OpenConfiguration()
             config.activates = false
-            _ = try? await NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: plan.app.path), configuration: config)
+            _ = try? await NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: destination), configuration: config)
         }
 
         var notes: [String] = []
@@ -212,8 +213,12 @@ public struct UpdateEngine: Sendable {
             }
         }
         let message = "Updated to \(plan.targetVersion). The previous version is in the Trash." + (notes.isEmpty ? "" : " " + notes.joined(separator: " "))
-        return InstallOutcome(entry: entry(plan, method: "Download from \(spec.source.displayName) (\(spec.verification))", trashed: trashed, notes: notes),
-                              message: message)
+        var record = entry(plan, method: "Download from \(spec.source.displayName) (\(spec.verification))", trashed: trashed, notes: notes)
+        if destination != plan.app.path {
+            record.appPath = destination
+            record.previousPath = plan.app.path
+        }
+        return InstallOutcome(entry: record, message: message)
     }
 
     private func download(_ spec: DownloadSpec, for app: InstalledApp, into work: URL) async throws -> URL {
@@ -355,33 +360,46 @@ public struct UpdateEngine: Sendable {
     /// Moves the installed bundle to the Trash and the new one into its
     /// place. Uses an administrator prompt when the folder needs it, and
     /// puts the old bundle back if the move fails.
-    private func swap(_ app: InstalledApp, with newApp: URL) async throws -> String? {
+    /// Where the new bundle goes: the installed path, except that a bundle
+    /// whose name carries its version ("TigerVNC Viewer 1.15.0.app") is
+    /// replaced by the new name, so the name matches what's inside and
+    /// Homebrew can adopt it.
+    static func destination(for app: InstalledApp, newBundleName: String) -> String {
+        guard newBundleName != app.fileName, let version = app.shortVersion, !version.isEmpty,
+              app.fileName.contains(version) else { return app.path }
+        let folder = (app.path as NSString).deletingLastPathComponent
+        let candidate = (folder as NSString).appendingPathComponent(newBundleName)
+        return FileManager.default.fileExists(atPath: candidate) ? app.path : candidate
+    }
+
+    private func swap(_ app: InstalledApp, with newApp: URL, to destinationPath: String) async throws -> String? {
         let fm = FileManager.default
-        let destination = URL(fileURLWithPath: app.path)
+        let destination = URL(fileURLWithPath: destinationPath)
+        let original = URL(fileURLWithPath: app.path)
         var trashedURL: NSURL?
         do {
-            try fm.trashItem(at: destination, resultingItemURL: &trashedURL)
+            try fm.trashItem(at: original, resultingItemURL: &trashedURL)
         } catch {
-            return try await privilegedSwap(app, with: newApp)
+            return try await privilegedSwap(app, with: newApp, to: destinationPath)
         }
         do {
             try fm.moveItem(at: newApp, to: destination)
         } catch {
-            if let back = trashedURL as URL? { try? fm.moveItem(at: back, to: destination) }
+            if let back = trashedURL as URL? { try? fm.moveItem(at: back, to: original) }
             throw InstallError.swapFailed(error.localizedDescription)
         }
         return (trashedURL as URL?)?.path
     }
 
-    private func privilegedSwap(_ app: InstalledApp, with newApp: URL) async throws -> String {
+    private func privilegedSwap(_ app: InstalledApp, with newApp: URL, to destination: String) async throws -> String {
         let trash = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash", isDirectory: true)
         let stamp = Int(Date().timeIntervalSince1970)
         let base = (app.fileName as NSString).deletingPathExtension
         let trashed = trash.appendingPathComponent("\(base) \(app.displayVersion ?? "old") \(stamp).app").path
         func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-        let command = "/bin/mv \(q(app.path)) \(q(trashed)) && (/usr/bin/ditto \(q(newApp.path)) \(q(app.path)) || /bin/mv \(q(trashed)) \(q(app.path)))"
+        let command = "/bin/mv \(q(app.path)) \(q(trashed)) && (/usr/bin/ditto \(q(newApp.path)) \(q(destination)) || /bin/mv \(q(trashed)) \(q(app.path)))"
         try await privileged.run(command, prompt: "Mac Update Manager needs your password to update \(app.name).")
-        guard FileManager.default.fileExists(atPath: app.path) else { throw InstallError.swapFailed("the app is missing after the move") }
+        guard FileManager.default.fileExists(atPath: destination) else { throw InstallError.swapFailed("the app is missing after the move") }
         return trashed
     }
 
@@ -410,14 +428,15 @@ public struct UpdateEngine: Sendable {
             throw InstallError.commandFailed("The previous version is no longer in the Trash.")
         }
         let fm = FileManager.default
-        let destination = URL(fileURLWithPath: entry.appPath)
+        let current = URL(fileURLWithPath: entry.appPath)
+        let destination = URL(fileURLWithPath: entry.previousPath ?? entry.appPath)
         do {
-            if fm.fileExists(atPath: destination.path) { try fm.trashItem(at: destination, resultingItemURL: nil) }
+            if fm.fileExists(atPath: current.path) { try fm.trashItem(at: current, resultingItemURL: nil) }
             try fm.moveItem(at: URL(fileURLWithPath: trashedPath), to: destination)
         } catch {
             func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
             let aside = fm.homeDirectoryForCurrentUser.appendingPathComponent(".Trash/\(entry.appName) \(entry.toVersion) \(Int(Date().timeIntervalSince1970)).app").path
-            try await privileged.run("( [ ! -e \(q(entry.appPath)) ] || /bin/mv \(q(entry.appPath)) \(q(aside)) ) && /bin/mv \(q(trashedPath)) \(q(entry.appPath))",
+            try await privileged.run("( [ ! -e \(q(entry.appPath)) ] || /bin/mv \(q(entry.appPath)) \(q(aside)) ) && /bin/mv \(q(trashedPath)) \(q(entry.previousPath ?? entry.appPath))",
                                      prompt: "Mac Update Manager needs your password to restore \(entry.appName).")
         }
         var history = UpdateHistory.load(from: historyURL)

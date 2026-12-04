@@ -16,6 +16,9 @@ public struct HistoryEntry: Codable, Sendable, Hashable, Identifiable {
     /// Set once the previous version was put back.
     public var restored: Bool
     public var notes: [String]
+    /// Where the previous version was, when the update renamed the bundle
+    /// ("TigerVNC Viewer 1.15.0.app" → "… 1.16.2.app"). Nil means `appPath`.
+    public var previousPath: String?
 
     public init(id: UUID = UUID(), date: Date = Date(), appName: String, bundleIdentifier: String?, appPath: String,
                 fromVersion: String, toVersion: String, method: String, trashedPath: String? = nil,

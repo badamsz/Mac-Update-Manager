@@ -147,3 +147,21 @@ final class InventoryAndCheckerTests: XCTestCase {
         XCTAssertTrue(run.issues.isEmpty, "\(run.issues)")
     }
 }
+
+extension InventoryAndCheckerTests {
+    func testScannerSkipsGeneratedLaunchers() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mum-shims-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        for (name, id) in [("7-Zip File Manager", "com.codeweavers.CrossOverHelper.ABC.DEF"), ("Gmail", "com.google.Chrome.app.xyz"), ("Real", "com.example.real")] {
+            let contents = dir.appendingPathComponent("\(name).app/Contents")
+            try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+            let plist = try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": id, "CFBundleShortVersionString": "1.0"], format: .xml, options: 0)
+            try plist.write(to: contents.appendingPathComponent("Info.plist"))
+        }
+        let scanner = InventoryScanner(searchRoots: [dir], caskroomRoots: [], readsTeamIdentifiers: false)
+        XCTAssertEqual(scanner.scan().apps.map(\.name), ["Real"])
+        var keepAll = scanner
+        keepAll.skipsAppShims = false
+        XCTAssertEqual(keepAll.scan().apps.count, 3)
+    }
+}

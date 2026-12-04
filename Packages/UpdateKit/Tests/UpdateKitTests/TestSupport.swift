@@ -22,7 +22,7 @@ final class StubFetcher: HTTPFetching, @unchecked Sendable {
     }
 
     private let lock = NSLock()
-    private var routes: [(String, Response)] = []
+    private var routes: [(@Sendable (String) -> Bool, Response)] = []
     private(set) var requests: [URLRequest] = []
 
     private func locked<T>(_ body: () -> T) -> T {
@@ -31,14 +31,18 @@ final class StubFetcher: HTTPFetching, @unchecked Sendable {
     }
 
     func on(_ prefix: String, _ response: Response) {
-        locked { routes.append((prefix, response)) }
+        locked { routes.append(({ $0.hasPrefix(prefix) }, response)) }
+    }
+
+    func when(_ matches: @escaping @Sendable (String) -> Bool, _ response: Response) {
+        locked { routes.append((matches, response)) }
     }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let match: Response? = locked {
             requests.append(request)
             let url = request.url!.absoluteString
-            return routes.last { url.hasPrefix($0.0) }?.1
+            return routes.last { $0.0(url) }?.1
         }
         guard let match else { throw URLError(.cannotFindHost) }
         let response = HTTPURLResponse(url: request.url!, statusCode: match.status, httpVersion: "HTTP/1.1", headerFields: match.headers)!

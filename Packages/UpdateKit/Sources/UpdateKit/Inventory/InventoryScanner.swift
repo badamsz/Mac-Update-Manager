@@ -12,17 +12,33 @@ public struct InventoryScanner: Sendable {
     public var maxDepth: Int
     /// Reads code-signing team IDs (macOS only).
     public var readsTeamIdentifiers: Bool
+    /// Leaves out launchers that other apps generate (CrossOver bottles,
+    /// browser web apps, Parallels Windows apps); they have nothing to update.
+    public var skipsAppShims: Bool
+
+    /// Bundle ID prefixes of generated launchers.
+    public static let shimPrefixes = [
+        "com.codeweavers.CrossOverHelper.",
+        "com.google.Chrome.app.",
+        "com.microsoft.edgemac.app.",
+        "com.brave.Browser.app.",
+        "com.vivaldi.Vivaldi.app.",
+        "com.apple.Safari.WebApp.",
+        "com.parallels.winapp.",
+    ]
 
     public init(
         searchRoots: [URL] = InventoryScanner.defaultSearchRoots,
         caskroomRoots: [URL] = InventoryScanner.defaultCaskroomRoots,
         maxDepth: Int = 3,
-        readsTeamIdentifiers: Bool = true
+        readsTeamIdentifiers: Bool = true,
+        skipsAppShims: Bool = true
     ) {
         self.searchRoots = searchRoots
         self.caskroomRoots = caskroomRoots
         self.maxDepth = maxDepth
         self.readsTeamIdentifiers = readsTeamIdentifiers
+        self.skipsAppShims = skipsAppShims
     }
 
     public static var defaultSearchRoots: [URL] {
@@ -84,8 +100,13 @@ public struct InventoryScanner: Sendable {
 
         func string(_ key: String) -> String? {
             guard let value = plist[key] as? String else { return nil }
-            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed = Self.clean(value)
             return trimmed.isEmpty ? nil : trimmed
+        }
+
+        if skipsAppShims, let id = string("CFBundleIdentifier"),
+           Self.shimPrefixes.contains(where: { id.hasPrefix($0) }) {
+            return nil
         }
 
         let fileName = url.lastPathComponent
@@ -112,6 +133,13 @@ public struct InventoryScanner: Sendable {
             app.teamIdentifier = CodeSignature.teamIdentifier(of: url)
         }
         return app
+    }
+
+    /// Trims whitespace and invisible direction marks ("\u{200E}WhatsApp").
+    static func clean(_ value: String) -> String {
+        let invisible = CharacterSet(charactersIn: "\u{200B}\u{200C}\u{200D}\u{200E}\u{200F}\u{202A}\u{202B}\u{202C}\u{202D}\u{202E}\u{2066}\u{2067}\u{2068}\u{2069}\u{FEFF}")
+        let scalars = value.unicodeScalars.filter { !invisible.contains($0) }
+        return String(String.UnicodeScalarView(scalars)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func installedCaskTokens() -> Set<String> {

@@ -64,9 +64,9 @@ final class ResolverTests: XCTestCase {
     }
 
     func testVerifiedDissentLowersConfidence() {
-        let app = InstalledApp.make("Notes", version: "5.4", bundleID: "com.example.notes", appStore: true)
+        let app = InstalledApp.make("Notes", version: "5.4", bundleID: "com.example.notes", feed: "https://example.com/a.xml")
         let r = resolver.resolve(app, candidates: [
-            candidate(.appStore, "5.5", .embedded),
+            candidate(.sparkle, "5.5", .embedded),
             candidate(.homebrewCask, "5.4", .verified),
         ])
         XCTAssertEqual(r.status, .updateAvailable)

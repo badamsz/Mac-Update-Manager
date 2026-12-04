@@ -26,8 +26,13 @@ public protocol UpdateProvider: Sendable {
 
 /// The running macOS version, for Sparkle's minimum-system checks.
 public enum SystemVersion {
+    /// Empty off macOS, which turns the minimum-system checks off.
     public static var current: String {
+        #if os(macOS)
         let v = ProcessInfo.processInfo.operatingSystemVersion
         return "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)"
+        #else
+        return ""
+        #endif
     }
 }

@@ -638,5 +638,559 @@
   "auto_updates": null,
   "deprecated": false,
   "disabled": true
+ },
+ {
+  "token": "quip",
+  "name": [
+   "Quip"
+  ],
+  "desc": "Tool for teams to create living documents",
+  "homepage": "https://quip.com/",
+  "url": "https://quip-clients.com/macosx_9.59.0.dmg",
+  "version": "9.59.0",
+  "sha256": "1091d886dae9bcf7cd7c93e68fc4824d03e46f68da01c6620d79d51cda0ce6ae",
+  "artifacts": [
+   {
+    "app": [
+     "Quip.app"
+    ],
+    "target": "/Applications/Quip.app"
+   },
+   {
+    "zap": [
+     {
+      "trash": [
+       "~/Library/Application Scripts/com.quip.Desktop.Quick-Look-Preview",
+       "~/Library/Application Support/com.quip.Desktop",
+       "~/Library/Caches/com.quip.Desktop",
+       "~/Library/Containers/com.quip.Desktop.Quick-Look-Preview",
+       "~/Library/Preferences/com.quip.Desktop.plist",
+       "~/Library/WebKit/com.quip.Desktop"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": true,
+  "deprecated": false,
+  "disabled": false
+ },
+ {
+  "token": "sonos",
+  "name": [
+   "Sonos S2"
+  ],
+  "desc": "Control your Sonos system",
+  "homepage": "https://www.sonos.com/",
+  "url": "https://update-software.sonos.com/software/vHbjDs9q4X/Sonos_90.0-82050.dmg",
+  "version": "90.0-82050,vHbjDs9q4X",
+  "sha256": "5da3db3feec9f2b46dbe9c06d9c36dbca5e14aa79081247fb1ddd3d94f921189",
+  "artifacts": [
+   {
+    "uninstall": [
+     {
+      "quit": "com.sonos.macController2"
+     }
+    ]
+   },
+   {
+    "app": [
+     "Sonos.app"
+    ],
+    "target": "/Applications/Sonos.app"
+   },
+   {
+    "zap": [
+     {
+      "trash": [
+       "~/Library/Application Support/CrashReporter/Sonos_*.plist",
+       "~/Library/Application Support/SonosV2",
+       "~/Library/Caches/com.sonos.macController2",
+       "~/Library/HTTPStorages/com.sonos.macController2",
+       "~/Library/Logs/Sonos*",
+       "~/Library/Preferences/com.sonos.macController2.plist"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": true,
+  "deprecated": false,
+  "disabled": false
+ },
+ {
+  "token": "parallels",
+  "name": [
+   "Parallels Desktop"
+  ],
+  "desc": "Desktop virtualization software",
+  "homepage": "https://www.parallels.com/products/desktop/",
+  "url": "https://download.parallels.com/desktop/v27/27.1.0-58756/ParallelsDesktop-27.1.0-58756.dmg",
+  "version": "27.1.0-58756",
+  "sha256": "dec875f18bad3ea6e92e02cd5c87b9a6bf60306c76cfa46759eeffdd126aed57",
+  "artifacts": [
+   {
+    "preflight_steps": [
+     {
+      "steps": [
+       {
+        "command": {
+         "path": "chflags"
+        },
+        "type": "run",
+        "args": [
+         "nohidden",
+         "{{staged_path}}/Parallels Desktop.app"
+        ]
+       },
+       {
+        "command": {
+         "path": "xattr"
+        },
+        "type": "run",
+        "args": [
+         "-d",
+         "com.apple.FinderInfo",
+         "{{staged_path}}/Parallels Desktop.app"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "uninstall_preflight_steps": [
+     {
+      "steps": [
+       {
+        "paths": [
+         {
+          "base": "appdir",
+          "path": "Parallels Desktop.app"
+         }
+        ],
+        "type": "set_ownership"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "uninstall": [
+     {
+      "signal": [
+       "TERM",
+       "com.parallels.desktop.console"
+      ],
+      "script": {
+       "executable": "/usr/bin/pkill",
+       "args": [
+        "-TERM",
+        "prl_client_app"
+       ],
+       "must_succeed": false
+      },
+      "delete": [
+       "/usr/local/bin/prl_convert",
+       "/usr/local/bin/prl_disk_tool",
+       "/usr/local/bin/prl_perf_ctl",
+       "/usr/local/bin/prlcopy",
+       "/usr/local/bin/prlcore2dmp",
+       "/usr/local/bin/prlctl",
+       "/usr/local/bin/prlexec",
+       "/usr/local/bin/prlsrvctl"
+      ]
+     }
+    ]
+   },
+   {
+    "app": [
+     "Parallels Desktop.app"
+    ],
+    "target": "/Applications/Parallels Desktop.app"
+   },
+   {
+    "postflight_steps": [
+     {
+      "steps": [
+       {
+        "command": {
+         "base": "appdir",
+         "path": "Parallels Desktop.app/Contents/MacOS/inittool"
+        },
+        "sudo": true,
+        "type": "run",
+        "args": [
+         "init"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "zap": [
+     {
+      "delete": "/Library/Preferences/Parallels",
+      "trash": [
+       "~/.parallels_settings",
+       "~/Applications (Parallels)",
+       "~/Library/Application Scripts/*.com.parallels.Desktop",
+       "~/Library/Application Scripts/com.parallels.desktop*",
+       "~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/com.parallels.desktop.console.sfl*",
+       "~/Library/Caches/com.apple.helpd/Generated/com.parallels.desktop.console.help*",
+       "~/Library/Caches/com.parallels.desktop.console",
+       "~/Library/Caches/Parallels Software/Parallels Desktop",
+       "~/Library/Containers/com.parallels.desktop*",
+       "~/Library/Group Containers/*.com.parallels.Desktop",
+       "~/Library/Logs/parallels.log",
+       "~/Library/Parallels/Applications Menus",
+       "~/Library/Parallels/Downloads",
+       "~/Library/Parallels/Parallels Desktop",
+       "~/Library/Preferences/com.parallels.desktop.console.LSSharedFileList.plist",
+       "~/Library/Preferences/com.parallels.desktop.console.plist",
+       "~/Library/Preferences/com.parallels.Parallels Desktop Events.plist",
+       "~/Library/Preferences/com.parallels.Parallels Desktop Statistics.plist",
+       "~/Library/Preferences/com.parallels.Parallels Desktop.plist",
+       "~/Library/Preferences/com.parallels.Parallels.plist",
+       "~/Library/Preferences/com.parallels.PDInfo.plist",
+       "~/Library/Preferences/Parallels",
+       "~/Library/Saved Application State/com.parallels.desktop.console.savedState"
+      ],
+      "rmdir": [
+       "/Users/Shared/Parallels",
+       "~/Library/Caches/Parallels Software",
+       "~/Library/Parallels",
+       "~/Parallels"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": true,
+  "deprecated": false,
+  "disabled": false
+ },
+ {
+  "token": "speedify",
+  "name": [
+   "Speedify"
+  ],
+  "desc": "VPN client",
+  "homepage": "https://speedify.com/",
+  "url": "https://downloads.speedify.com/Speedify-17.3.0.4125.dmg",
+  "version": "17.3.0,4125",
+  "sha256": "afabfe8443f657ad5fb0d87c8d96faa65a0185b110bd8b3f5fc1db21af74ad72",
+  "artifacts": [
+   {
+    "uninstall": [
+     {
+      "launchctl": [
+       "me.connectify.SMJobBlessHelper",
+       "SpeedifyService",
+       "SwitchboardService"
+      ]
+     }
+    ]
+   },
+   {
+    "app": [
+     "Speedify.app"
+    ],
+    "target": "/Applications/Speedify.app"
+   },
+   {
+    "zap": [
+     {
+      "trash": [
+       "~/Library/Application Scripts/42L9495X72.speedify",
+       "~/Library/Application Scripts/com.connectify.Speedify",
+       "~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/com.connectify.speedify.sfl*",
+       "~/Library/Containers/com.connectify.Speedify",
+       "~/Library/Group Containers/42L9495X72.speedify",
+       "~/Library/Speedify"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": null,
+  "deprecated": false,
+  "disabled": false
+ },
+ {
+  "token": "yoink",
+  "name": [
+   "Yoink"
+  ],
+  "desc": "Drag and drop utility",
+  "homepage": "https://eternalstorms.at/yoink/mac/",
+  "url": "https://downloads.eternalstorms.at/Yoink.zip",
+  "version": "3.7.6",
+  "sha256": "no_check",
+  "artifacts": [
+   {
+    "app": [
+     "Yoink.app"
+    ],
+    "target": "/Applications/Yoink.app"
+   },
+   {
+    "zap": [
+     {
+      "trash": [
+       "~/Library/Application Scripts/at.EternalStorms.Yoink-demo*",
+       "~/Library/Application Scripts/G78RJ6NLJU.group.at.EternalStorms.Yoink",
+       "~/Library/Containers/at.EternalStorms.Yoink-demo*",
+       "~/Library/Group Containers/G78RJ6NLJU.group.at.EternalStorms.Yoink"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": true,
+  "deprecated": false,
+  "disabled": false
+ },
+ {
+  "token": "istat-menus",
+  "name": [
+   "iStats Menus"
+  ],
+  "desc": "System monitoring app",
+  "homepage": "https://bjango.com/mac/istatmenus/",
+  "url": "https://cdn.istatmenus.app/files/istatmenus7/versions/iStatMenus7.50.3.zip",
+  "version": "7.50.3",
+  "sha256": "no_check",
+  "artifacts": [
+   {
+    "uninstall": [
+     {
+      "launchctl": [
+       "com.bjango.istatmenus.agent",
+       "com.bjango.istatmenus.daemon",
+       "com.bjango.istatmenus.installerhelper",
+       "com.bjango.istatmenus.status",
+       "com.bjango.istatmenusnotifications"
+      ],
+      "signal": [
+       [
+        "TERM",
+        "com.bjango.iStat-Menus-Notifications"
+       ],
+       [
+        "TERM",
+        "com.bjango.iStatMenusAgent"
+       ],
+       [
+        "TERM",
+        "com.bjango.istatmenusstatus"
+       ],
+       [
+        "TERM",
+        "com.bjango.istatmenus"
+       ],
+       [
+        "HUP",
+        "com.bjango.istatmenus"
+       ]
+      ],
+      "delete": [
+       "/Library/Application Support/iStat Menus 7",
+       "/Library/LaunchDaemons/com.bjango.istatmenus.fans.plist",
+       "/Library/Logs/iStat Menus",
+       "/Library/PrivilegedHelperTools/com.bjango.istatmenus.installer",
+       "/Library/PrivilegedHelperTools/com.bjango.istatmenus.installerhelper"
+      ]
+     }
+    ]
+   },
+   {
+    "app": [
+     "iStat Menus.app"
+    ],
+    "target": "/Applications/iStat Menus.app"
+   },
+   {
+    "zap": [
+     {
+      "trash": [
+       "/Users/Shared/.iStatMenus",
+       "~/Library/Application Scripts/com.bjango.istatmenus.iStat-Menus-Widget",
+       "~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/com.bjango.istatmenus.agent.sfl*",
+       "~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/com.bjango.istatmenus.status.sfl*",
+       "~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/y93tk974at.com.bjango.istatmenus.agent.mas.sfl*",
+       "~/Library/Application Support/iStat Menus*",
+       "~/Library/Caches/com.bjango.istatmenus",
+       "~/Library/Caches/com.bjango.istatmenus.agent",
+       "~/Library/Caches/com.bjango.istatmenus.status",
+       "~/Library/Caches/com.bjango.istatmenus.updater",
+       "~/Library/Caches/com.bjango.iStatMenusAgent",
+       "~/Library/Caches/iStat Menus 7",
+       "~/Library/Containers/com.bjango.istatmenus.iStat-Menus-Widget",
+       "~/Library/Cookies/com.bjango.istatmenus.binarycookies",
+       "~/Library/HTTPStorages/com.bjango.istatmenus",
+       "~/Library/HTTPStorages/com.bjango.istatmenus.agent",
+       "~/Library/HTTPStorages/com.bjango.istatmenus.status",
+       "~/Library/HTTPStorages/com.bjango.istatmenus.updater",
+       "~/Library/Logs/iStat Menus 7",
+       "~/Library/Preferences/com.bjango.istatmenus7.extras.plist",
+       "~/Library/Preferences/com.bjango.istatmenus.agent.plist",
+       "~/Library/Preferences/com.bjango.istatmenus.menubar.7.plist",
+       "~/Library/Preferences/com.bjango.istatmenus.plist",
+       "~/Library/Preferences/com.bjango.istatmenus.status.plist",
+       "~/Library/WebKit/com.bjango.istatmenus",
+       "~/Library/WebKit/com.bjango.istatmenus.agent",
+       "~/Library/WebKit/com.bjango.istatmenus.updater"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": true,
+  "deprecated": false,
+  "disabled": false
+ },
+ {
+  "token": "adguard",
+  "name": [
+   "AdGuard"
+  ],
+  "desc": "Stand alone ad blocker",
+  "homepage": "https://adguard.com/",
+  "url": "https://static.adguard.com/mac/release/AdGuard-2.20.4.2641.dmg",
+  "version": "2.20.4.2641",
+  "sha256": "f9aafce65f3ab326ce28dc8da93954188d474beac49d51473e0303de769db935",
+  "artifacts": [
+   {
+    "uninstall": [
+     {
+      "launchctl": [
+       "com.adguard.mac.adguard.helper",
+       "com.adguard.mac.adguard.pac",
+       "com.adguard.mac.adguard.tun-helper",
+       "com.adguard.mac.adguard.xpcgate2"
+      ],
+      "quit": "com.adguard.mac.adguard",
+      "pkgutil": "com.adguard.mac.adguard-pkg",
+      "delete": [
+       "/Library/Application Support/AdGuard Software/com.adguard.mac.adguard",
+       "/Library/Application Support/com.adguard.Adguard",
+       "/Library/com.adguard.mac.adguard.pac"
+      ],
+      "rmdir": "/Library/Application Support/AdGuard Software"
+     }
+    ]
+   },
+   {
+    "pkg": [
+     "AdGuard.pkg"
+    ]
+   },
+   {
+    "zap": [
+     {
+      "delete": [
+       "/Library/Logs/com.adguard.mac.adguard",
+       "/Library/Preferences/com.adguard.mac.adguard.helper.plist"
+      ],
+      "trash": [
+       "~/Library/Application Scripts/*com.adguard.mac*",
+       "~/Library/Application Support/Adguard",
+       "~/Library/Application Support/com.adguard.*",
+       "~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/com.adguard.mac.adguard.loginhelper.sfl*",
+       "~/Library/Caches/com.adguard.*",
+       "~/Library/Containers/com.adguard.mac.*",
+       "~/Library/Cookies/com.adguard.Adguard.binarycookies",
+       "~/Library/Group Containers/*.com.adguard.mac",
+       "~/Library/HTTPStorages/com.adguard.mac.*",
+       "~/Library/Logs/Adguard",
+       "~/Library/Preferences/com.adguard.*.plist",
+       "~/Library/Saved Application State/com.adguard.mac.adguard.savedState"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": true,
+  "deprecated": false,
+  "disabled": false
+ },
+ {
+  "token": "zoo-design-studio",
+  "name": [
+   "Zoo Design Studio"
+  ],
+  "desc": "Professional CAD platform enhanced with ML through Text-to-CAD",
+  "homepage": "https://zoo.dev/design-studio",
+  "url": "https://dl.zoo.dev/releases/modeling-app/Zoo%20Design%20Studio-1.0.18-arm64-mac.zip",
+  "version": "1.0.18",
+  "sha256": "fc49bc91bbbf2b8cf478f497c09b52502da58d8ffe467466eea20a442b160c45",
+  "artifacts": [
+   {
+    "app": [
+     "Zoo Design Studio.app"
+    ],
+    "target": "/Applications/Zoo Design Studio.app"
+   },
+   {
+    "zap": [
+     {
+      "trash": [
+       "~/Library/Application Support/Zoo Design Studio",
+       "~/Library/Caches/Zoo Design Studio",
+       "~/Library/Logs/Zoo Design Studio",
+       "~/Library/Preferences/com.zoo.design-studio.plist",
+       "~/Library/Saved Application State/com.zoo.design-studio.savedState"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": true,
+  "deprecated": false,
+  "disabled": false
+ },
+ {
+  "token": "balenaetcher",
+  "name": [
+   "Etcher"
+  ],
+  "desc": "Tool to flash OS images to SD cards & USB drives",
+  "homepage": "https://balena.io/etcher",
+  "url": "https://github.com/balena-io/etcher/releases/download/v2.1.9/balenaEtcher-2.1.9-arm64.dmg",
+  "version": "2.1.9",
+  "sha256": "44baa43cc425e6e236a7e6fc405fe9562e4955ddedc6e6f27e22d6e5905759fe",
+  "artifacts": [
+   {
+    "uninstall": [
+     {
+      "quit": "io.balena.etcher.*"
+     }
+    ]
+   },
+   {
+    "app": [
+     "balenaEtcher.app"
+    ],
+    "target": "/Applications/balenaEtcher.app"
+   },
+   {
+    "zap": [
+     {
+      "trash": [
+       "~/Library/Application Support/balenaEtcher",
+       "~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/io.balena.etcher.sfl*",
+       "~/Library/Preferences/io.balena.etcher.helper.plist",
+       "~/Library/Preferences/io.balena.etcher.plist",
+       "~/Library/Saved Application State/io.balena.etcher.savedState"
+      ]
+     }
+    ]
+   }
+  ],
+  "auto_updates": null,
+  "deprecated": false,
+  "disabled": false
  }
 ]

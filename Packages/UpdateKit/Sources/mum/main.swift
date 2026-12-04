@@ -9,10 +9,11 @@ import UpdateKit
 
 let usage = """
 usage: mum scan  [--root DIR]... [--json]
-       mum check [--root DIR]... [--json] [--all]
+       mum check [--root DIR]... [--inventory FILE] [--json] [--all]
        mum brew  [--json]
 
-  --root DIR  search DIR for apps instead of /Applications and ~/Applications
+  --root DIR        search DIR for apps instead of /Applications and ~/Applications
+  --inventory FILE  check the apps listed in FILE (from `mum scan --json`) instead of scanning
   --json      print JSON instead of a table
   --all       list every app, not just updates and problems
 """
@@ -25,6 +26,7 @@ guard let command = arguments.first else {
 arguments.removeFirst()
 
 var roots: [URL] = []
+var inventoryFile: String?
 var json = false
 var showAll = false
 while !arguments.isEmpty {
@@ -33,6 +35,9 @@ while !arguments.isEmpty {
     case "--root":
         guard !arguments.isEmpty else { print(usage); exit(2) }
         roots.append(URL(fileURLWithPath: (arguments.removeFirst() as NSString).expandingTildeInPath, isDirectory: true))
+    case "--inventory":
+        guard !arguments.isEmpty else { print(usage); exit(2) }
+        inventoryFile = (arguments.removeFirst() as NSString).expandingTildeInPath
     case "--json": json = true
     case "--all": showAll = true
     case "-h", "--help": print(usage); exit(0)
@@ -81,7 +86,17 @@ case "scan":
     print("\n\(inventory.apps.count) apps, \(inventory.installedCaskTokens.count) Homebrew casks installed")
 
 case "check":
-    let inventory = scanner.scan()
+    let inventory: Inventory
+    if let inventoryFile {
+        do {
+            inventory = try JSONDecoder().decode(Inventory.self, from: Data(contentsOf: URL(fileURLWithPath: inventoryFile)))
+        } catch {
+            FileHandle.standardError.write(Data("mum: cannot read \(inventoryFile): \(error.localizedDescription)\n".utf8))
+            exit(1)
+        }
+    } else {
+        inventory = scanner.scan()
+    }
     let run = await UpdateChecker.standard().check(inventory)
     if json { printJSON(run); exit(0) }
     let order: [UpdateStatus] = [.updateAvailable, .possiblyNewer, .unknown, .unsupported, .upToDate, .system]

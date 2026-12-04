@@ -1,0 +1,25 @@
+{
+ "resultCount": 2,
+ "results": [
+  {
+   "kind": "software",
+   "bundleId": "com.apple.Keynote",
+   "version": "16.0",
+   "trackId": 361285480,
+   "trackViewUrl": "https://apps.apple.com/us/app/keynote/id361285480",
+   "supportedDevices": [
+    "MacDesktop-MacDesktop",
+    "iPhone5s-iPhone5s"
+   ]
+  },
+  {
+   "kind": "software",
+   "bundleId": "com.example.iphoneonly",
+   "version": "9.9",
+   "trackId": 1,
+   "supportedDevices": [
+    "iPhone5s-iPhone5s"
+   ]
+  }
+ ]
+}

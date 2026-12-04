@@ -48,10 +48,21 @@ public struct SparkleProvider: UpdateProvider {
         return report
     }
 
+    /// Some feeds answer only requests that look like Sparkle's own
+    /// ("Snagit/2027.0.1 Sparkle/2.7.0"); TechSmith returns HTTP 400 otherwise.
+    static func headers(for app: InstalledApp) -> [String: String] {
+        let name = String(app.name.unicodeScalars.filter { $0.isASCII && !CharacterSet.whitespaces.contains($0) }.map(Character.init))
+        let version = app.displayVersion ?? "1.0"
+        return [
+            "User-Agent": "\(name.isEmpty ? "App" : name)/\(version) Sparkle/2.7.0",
+            "Accept": "application/rss+xml, application/xml, text/xml, */*",
+        ]
+    }
+
     private func lookup(_ app: InstalledApp) async -> Result<VersionCandidate?, Error> {
         guard let feed = app.sparkleFeedURL else { return .success(nil) }
         do {
-            let data = try await fetcher.data(from: feed)
+            let data = try await fetcher.data(from: feed, headers: Self.headers(for: app))
             let appcast = try SparkleAppcast(data: data)
             let allowed = app.bundleIdentifier.flatMap { channels[$0] } ?? []
             guard let item = appcast.newestItem(channels: allowed, systemVersion: systemVersion),

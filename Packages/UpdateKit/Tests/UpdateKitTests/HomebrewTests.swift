@@ -8,7 +8,7 @@ final class HomebrewTests: XCTestCase {
 
     func testParsesAppNamesBundleIDsAndVersions() throws {
         let catalog = try catalog()
-        XCTAssertEqual(catalog.count, 12)
+        XCTAssertEqual(catalog.count, 21)
 
         let firefox = try XCTUnwrap(catalog.casks["firefox"])
         XCTAssertEqual(firefox.appNames, ["Firefox.app"])

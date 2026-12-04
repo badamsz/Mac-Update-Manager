@@ -55,9 +55,12 @@ public struct HomebrewCaskProvider: UpdateProvider {
     /// Picks the cask for an app and how sure the match is.
     ///
     /// Order: a cask Homebrew installed that ships this app name; a cask
-    /// naming the bundle ID; a cask shipping this app name. Variants
-    /// (`@beta`) only win when the user opted into that channel or
-    /// Homebrew installed that variant.
+    /// naming the bundle ID; a cask shipping this app name. A name match is
+    /// verified when the cask names the bundle ID or the signing team, and
+    /// rejected when the cask names only another vendor's IDs (Quip by
+    /// "com.bzg" is not the Salesforce Quip cask). Variants (`@beta`) only win
+    /// when the user opted into that channel or Homebrew installed that
+    /// variant.
     func match(_ app: InstalledApp, in catalog: HomebrewCaskCatalog, installed: Set<String>) -> (HomebrewCaskCatalog.Cask, MatchStrength)? {
         let byName = catalog.casks(forAppNamed: app.fileName)
         let byID = app.bundleIdentifier.map { catalog.casks(forBundleID: $0) } ?? []
@@ -68,8 +71,8 @@ public struct HomebrewCaskProvider: UpdateProvider {
         }
 
         func best(_ list: [HomebrewCaskCatalog.Cask]) -> HomebrewCaskCatalog.Cask? {
-            let usable = list.filter { !$0.disabled }
-            let preferred = usable.filter { cask in
+            let preferred = list.filter { cask in
+                guard !cask.disabled else { return false }
                 guard cask.isVariant else { return true }
                 let channel = cask.token.split(separator: "@").dropFirst().first.map(String.init) ?? ""
                 return optedIn.contains(channel)
@@ -86,9 +89,14 @@ public struct HomebrewCaskProvider: UpdateProvider {
         if let cask = best(byID) {
             return (cask, .verified)
         }
-        if let cask = best(byName) {
-            return (cask, .name)
+
+        let plausible = byName.filter { cask in
+            guard let id = app.bundleIdentifier, !cask.allIdentifiers.isEmpty else { return true }
+            return cask.names(id) || cask.sharesVendor(with: id)
         }
-        return nil
+        guard let cask = best(plausible) else { return nil }
+        if let id = app.bundleIdentifier, cask.names(id) { return (cask, .verified) }
+        if let team = app.teamIdentifier, cask.teamIdentifiers.contains(team) { return (cask, .verified) }
+        return (cask, .name)
     }
 }

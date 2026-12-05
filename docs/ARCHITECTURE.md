@@ -1,0 +1,149 @@
+# Mac Update Manager — Architecture
+
+Mac Update Manager finds the installed apps on a Mac, asks several sources for each app's newest version, decides which answer to trust, and installs updates safely. This document describes how the code is organised and how a check and an install flow through it. The [README](../README.md) covers usage.
+
+## 1. Layout
+
+```
+MacUpdateManager/            SwiftUI app (macOS 14+)
+Packages/UpdateKit/          Swift package: everything that isn't UI
+  Sources/UpdateKit/
+    Models/                  InstalledApp, VersionCandidate, CheckResult, Preferences
+    Versioning/              AppVersion: parsing and comparing version strings
+    Inventory/               InventoryScanner (apps on disk), CodeSignature
+    Networking/              HTTPFetching, URLSessionFetcher, CachedFetcher, SimpleYAML
+    Providers/               one file per update source (see §3)
+    Resolution/              Resolver (picks the answer), UpdateChecker (runs a check)
+    Install/                 planner, verification, install engine, history, permissions
+  Sources/mum/               the `mum` command-line tool
+  Tests/UpdateKitTests/      XCTest, with real-world fixtures in Fixtures/
+Config/                      xcconfig files, winget-go.ref (helper commit)
+scripts/                     build-winget-go.sh, make-icon.sh, ci/package.sh
+Design/AppIcon.svg           icon source (scripts/make-icon.sh renders the asset catalog)
+project.yml                  XcodeGen project (the .xcodeproj is generated, not committed)
+```
+
+**UpdateKit is Foundation-only** and builds on Linux, so all matching and resolution logic is tested without a Mac. Code that needs AppKit, Security or CryptoKit is wrapped in `#if os(macOS)` / `#if canImport(...)`: the install engine, code-signature checks, Ed25519/SHA verification and the App Management probe.
+
+The app and `mum` are thin front ends over the same UpdateKit types and read the same preferences and history files.
+
+## 2. A check, end to end
+
+```
+InventoryScanner ──► [InstalledApp] ──► UpdateChecker ──► providers (concurrently, per app)
+                                              │                 │
+                                              │       [VersionCandidate] per app
+                                              │                 ▼
+                                              │            Resolver ──► AppCheckResult
+                                              ▼
+                                       fallback providers (winget) for apps
+                                       nothing else recognised
+                                              ▼
+                                         CheckRun (results + source issues)
+```
+
+1. **Inventory.** `InventoryScanner` walks `/Applications` and `~/Applications` (not into app bundles), reads each `Info.plist` (name, bundle ID, versions, `SUFeedURL`, `SUPublicEDKey`, minimum macOS), App Store receipts, Electron `app-update.yml`, and the Team ID from the code signature. It also lists Homebrew's Caskroom so it knows which casks are installed and which apps they own. Invisible characters and shim prefixes in names are cleaned up.
+2. **Providers.** `UpdateChecker.standard(preferences:)` builds the provider list. Each provider gets the whole inventory and returns candidates keyed by app. Network responses go through `CachedFetcher` (ETag/Last-Modified, on-disk cache in `~/Library/Caches/com.badamsz.MacUpdateManager`).
+3. **Fallback.** Apps whose candidates are all weaker than a name match, or only stale, are offered to the fallback providers (the bundled winget-go helper).
+4. **Resolution.** `Resolver` turns each app's candidates into one `AppCheckResult`: status, best candidate, confidence and a one-line explanation (§4).
+
+Problems reaching a source are collected as `SourceIssue`s instead of failing the check.
+
+## 3. Update sources
+
+| Provider | Data | Recognises an app by | Notes |
+|---|---|---|---|
+| `SparkleProvider` | the app's own appcast (`SUFeedURL`) | feed inside the app (*embedded*) | Sparkle-like User-Agent; channels (stable by default, opt-in beta); `minimumSystemVersion` filtering; compares builds as Sparkle does; carries the Ed25519 signature |
+| `AppStoreProvider` | iTunes lookup API | App Store receipt (*embedded*) | two passes: Mac software, then universal apps whose devices include Mac; only source that decides App Store apps |
+| `ElectronProvider` | `app-update.yml` → `latest-mac.yml` | feed inside the app (*embedded*) | carries SHA-512; retries with a browser User-Agent on 403 |
+| `HomebrewCaskProvider` | `formulae.brew.sh/api/cask.json` (`CaskCatalogStore`, ETag) | bundle ID / Team ID from artifacts and zap paths (*verified*), Caskroom ownership, or name | carries SHA-256 and download URL; marks deprecated/disabled casks *stale* (a floor, not an answer) |
+| `GitHubProvider` | `releases.atom`, `releases/latest` redirect | repository named by a cask, an app's feed URL, winget, or the user | tag prefixes for repos with several products; no API token needed |
+| `WingetProvider` | bundled `winget-go lookup --details` | exact name (*hint*) | fallback only; Windows versions, never enough for "update available" alone; may name a GitHub repository |
+| `HomebrewFormulae` | local `brew info --json=v2 --installed` | — | command-line tools, shown separately (§8) |
+
+`UpdateProvider` is the protocol all of them implement. `HTTPFetching` is injected everywhere so tests run offline against fixtures (`StubFetcher`).
+
+## 4. Resolution rules
+
+A `VersionCandidate` has a `source`, `version`/`build`, and a **match strength**: `hint < name < verified < embedded`. The resolver:
+
+- Drops candidates the user rejected; treats confirmed ones as *verified* (`Preferences.confirmedMatches`/`rejectedMatches`, keyed by `source:identifier`).
+- Picks the strongest match; ties go by **trust rank** (vendor feed > App Store > GitHub > Homebrew > winget).
+- App Store apps are decided by the App Store alone; others' answers are shown as notes ("Homebrew lists X outside the App Store").
+- Compares with `AppVersion` (handles `v1.2`, `1.2.3,456`, `2.0b3`, `6.0.2 (6020)`, pre-releases), Sparkle builds, build-number schemes, and "short.build" forms.
+- Treats stale casks as a floor; a hint on an older major version is a different product.
+- **Confidence:** high for embedded/verified, medium for name, low for hints; up a step when another source agrees, down when a verified source disagrees. A hint alone yields at most *possibly newer*.
+
+Statuses: `updateAvailable`, `possiblyNewer`, `upToDate`, `unknown`, `unsupported`, `system` (Apple apps), `ignored`.
+
+## 5. Installing
+
+```
+AppCheckResult ──► UpdatePlanner ──► UpdatePlan ──► UpdateEngine ──► InstallOutcome + HistoryEntry
+```
+
+**`UpdatePlanner`** (cross-platform, unit-tested) chooses an `UpdateMethod`:
+
+1. `manual` — vendor-managed apps (Microsoft AutoUpdate, Adobe, JetBrains Toolbox) or no download for the target version.
+2. `appStore` — App Store installs (`mas upgrade` when installed, otherwise the App Store page).
+3. `homebrewCask` — the cask is installed and has the target version.
+4. `download(DownloadSpec)` — ranked Sparkle (Ed25519) > Electron (SHA-512) > Homebrew URL (SHA-256) > GitHub. The plan names a cask to **adopt** afterwards when a verified cask describes the app (not for installer packages).
+5. `githubRelease` — a GitHub version without a direct URL; assets are listed from the release's `expanded_assets` page and the Mac one is picked (`GitHubAssets`).
+
+**`UpdateEngine`** (macOS only) carries it out:
+
+- **Download** with the source's User-Agent; **verify** with `DownloadVerifier` (Ed25519 via CryptoKit Curve25519, SHA-512 base64/hex, SHA-256 hex); **sniff** the archive type from magic bytes.
+- **Unpack**: `hdiutil attach -nobrowse -readonly` (answers licence prompts), `ditto -x -k`, `tar -xf`. A disk image holding a package goes to the package path.
+- **Check the new bundle** (`checkReplacement`): valid code signature (`SecStaticCodeCheckValidity`, strict, all architectures, nested code), same Team ID, same bundle ID, newer version (or newer build at the same version). With no Team ID on the installed app, a download without a checksum is refused. A download that holds the installed version reports that the vendor still serves it.
+- **Swap**: ask the app to quit (never force), move the old bundle to the Trash, move the new one into place — under the new bundle name when the old name contains its version. Falls back to an administrator prompt (AppleScript) when the folder needs it, and restores the old bundle if the move fails. Relaunches the app if it was running.
+- **Adopt** into Homebrew: `brew install --cask --adopt <token>`.
+- **Installer packages**: `pkgutil --check-signature` must show an Apple-issued certificate whose Team ID matches the app; otherwise the package is refused unless it is a notarized Developer ID Installer package (`spctl --assess --type install`), the download matched a checksum/signature, and the user approves the signer (once, or always for that app — `Preferences.trustedPackageSigners`). Then it opens in Installer.
+- **Homebrew casks**: `brew upgrade --cask`; if the app on disk didn't change (Homebrew already listed the new version), `brew reinstall --cask`, trashing a stale copy left under another name.
+
+**`UpdateHistory`** (`history.json`, newest first, 200 entries) records each install: versions, method, notes, trashed path, previous path, adopted cask. **Restore** moves the trashed bundle back (administrator prompt if needed), trashes the newer one, and moves the adopted cask's Caskroom record to the Trash so Homebrew stops claiming it — `brew uninstall` would delete the restored app.
+
+## 6. Permissions
+
+- **App Management** (macOS 13+) is required to replace other developers' apps. There is no API to request or read it, so `AppManagementPermission.probe` creates and deletes an empty file inside an installed app from another developer that the user owns; `EPERM` means denied, and the attempt makes macOS show its prompt. The app probes after the first check, before Update All when the batch replaces bundles, and from the menu; `mum permissions` probes for the terminal.
+- **Administrator rights** are requested per operation through the standard AppleScript prompt (`PrivilegedRunner`), only when a plain move fails. There is no privileged helper (planned).
+- The app is **not sandboxed** (it must read and replace apps and run `brew`, `hdiutil`, `pkgutil`) and uses the hardened runtime.
+
+## 7. The app
+
+- `AppModel` (`@Observable`, main actor) holds the last `CheckRun`, preferences, history, install and formula-upgrade queues, the App Management status and pending signer questions. Checks run detached; installs run one at a time.
+- `ContentView`: sidebar sections (Updates, Needs Review, All Apps, Unsupported, Ignored, History, Command-Line Tools), the table, the inspector (`AppDetailView` / `HistoryDetailView`), toolbar (Update All, Check, Help, Inspector) and alerts.
+- `InstallViews`: install section, state labels, History table and detail. `HelpView`: the Help window (⌘?). `CommandLineTool`: links `mum` into `/usr/local/bin`.
+- Apps updated since the last check you started stay in the Updates list so their result can be read.
+
+## 8. Homebrew command-line tools
+
+`HomebrewFormulae.installed()` reads `brew info --json=v2 --installed` (no auto-update, no analytics). `upgrade(_:)` runs `brew upgrade --formula <names>` after validating names; the app upgrades one formula at a time for per-row status, `mum brew upgrade` runs brew in the foreground. Pinned formulae are skipped. Upgrades are recorded in History (not restorable).
+
+## 9. The `mum` command
+
+`Sources/mum/main.swift`: `scan`, `check [--all] [--json] [--inventory FILE]`, `update APP…|--all [--dry-run] [--yes] [--json] [--results FILE]` (alias `upgrade`), `history`, `restore N`, `brew`, `brew upgrade FORMULA…|--all`, `permissions`. It's built as the `mum` target, embedded at `Contents/Helpers/mum`, and linked into `/usr/local/bin` from the app menu.
+
+## 10. winget-go helper
+
+The winget catalog is reached through [winget-go](https://github.com/badamsz/winget-go), bundled at `Contents/Helpers/winget-go`. `scripts/build-winget-go.sh` builds it (arm64 + amd64, `CGO_ENABLED=0`, `lipo`) at the commit in `Config/winget-go.ref`; the app's post-build script embeds and signs it. `WingetProvider` runs `winget-go lookup --details` with the portable backend and a timeout.
+
+## 11. Files
+
+| What | Where |
+|---|---|
+| Preferences (per-app choices, trusted signers) | `~/Library/Application Support/com.badamsz.MacUpdateManager/preferences.json` |
+| History | `…/com.badamsz.MacUpdateManager/history.json` |
+| HTTP cache, cask catalog, install work folders | `~/Library/Caches/com.badamsz.MacUpdateManager/` |
+| `mum` link | `/usr/local/bin/mum` → `Mac Update Manager.app/Contents/Helpers/mum` |
+
+## 12. Build, CI and dependencies
+
+- **Local:** `scripts/build-winget-go.sh`, `xcodegen generate`, build in Xcode. `Config/Local.xcconfig` (from the example) sets a signing identity; otherwise ad-hoc.
+- **Tests** (`.github/workflows/tests.yml`): `swift test` for UpdateKit on macOS and in a Linux `swift:6.2` container. Tests are offline (fixtures + `StubFetcher`).
+- **Release build** (`.github/workflows/release.yml`): every push builds an unsigned app artifact; tags `v*` and manual runs sign with Developer ID, notarize (`scripts/ci/package.sh`, which signs the helpers first) and, for tags, publish a GitHub Release. Secrets are the same as KVM-Console's.
+- **Renovate** (`renovate.json`): GitHub Actions grouped weekly and pinned to digests; majors need dashboard approval; a custom manager follows winget-go's `main` for `Config/winget-go.ref`.
+
+## 13. Roadmap
+
+- **Phase 4:** background checks, menu bar item, notifications.
+- **Phase 5:** privileged helper (no repeated password prompts), Sparkle self-update for Mac Update Manager.

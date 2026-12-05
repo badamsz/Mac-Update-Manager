@@ -16,6 +16,7 @@ struct MacUpdateManagerApp: App {
         // after the first launch.
         .defaultSize(width: 1440, height: 820)
         .commands {
+            HelpCommands()
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates") {
                     Task { await model.check() }
@@ -52,5 +53,10 @@ struct MacUpdateManagerApp: App {
                 .disabled(model.selectedResult == nil || model.section == .history || model.section == .tools)
             }
         }
+
+        Window("Mac Update Manager Help", id: "help") {
+            HelpView()
+        }
+        .defaultSize(width: 900, height: 620)
     }
 }

@@ -1,0 +1,141 @@
+import SwiftUI
+
+/// Help > Mac Update Manager Help (⌘?).
+struct HelpView: View {
+    @State private var topic: HelpTopic? = .start
+
+    var body: some View {
+        NavigationSplitView {
+            List(HelpTopic.allCases, selection: $topic) { topic in
+                Label(topic.title, systemImage: topic.symbol).tag(topic)
+            }
+            .navigationSplitViewColumnWidth(min: 200, ideal: 220)
+        } detail: {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let topic {
+                        Text(topic.title).font(.largeTitle.weight(.semibold))
+                        ForEach(Array(topic.paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                            Text(LocalizedStringKey(paragraph))
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                        }
+                    }
+                }
+                .padding(28)
+                .frame(maxWidth: 680, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .frame(minWidth: 760, minHeight: 480)
+    }
+}
+
+enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
+    case start, sources, review, installing, safety, appManagement, history, homebrew, commandLine, files, troubleshooting
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .start: "Getting Started"
+        case .sources: "How Updates Are Found"
+        case .review: "Needs Review and Your Choices"
+        case .installing: "Installing Updates"
+        case .safety: "Safety Checks"
+        case .appManagement: "App Management Permission"
+        case .history: "History and Restore"
+        case .homebrew: "Homebrew Command-Line Tools"
+        case .commandLine: "The mum Command"
+        case .files: "Settings and Files"
+        case .troubleshooting: "Troubleshooting"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .start: "sparkles"
+        case .sources: "magnifyingglass"
+        case .review: "checkmark.seal"
+        case .installing: "arrow.down.circle"
+        case .safety: "lock.shield"
+        case .appManagement: "hand.raised"
+        case .history: "clock.arrow.circlepath"
+        case .homebrew: "terminal"
+        case .commandLine: "chevron.left.forwardslash.chevron.right"
+        case .files: "folder"
+        case .troubleshooting: "wrench.and.screwdriver"
+        }
+    }
+
+    var paragraphs: [String] {
+        switch self {
+        case .start: [
+            "Mac Update Manager looks at the apps in **/Applications** and **~/Applications**, asks several sources for the newest version of each, and installs updates for you.",
+            "**Updates** lists apps with a newer version. **Needs Review** lists apps matched only by name — check that the match is right. **All Apps** shows everything, **Unsupported** the apps no source knows, **Ignored** the apps you've set aside, and **History** what was installed.",
+            "Select an app to see, in the inspector on the right, what each source reports, how the update would be installed, and its settings. Press **⌘R** to check again.",
+        ]
+        case .sources: [
+            "Each app is checked against every source that applies:",
+            "• **Sparkle** — the update feed built into many Mac apps.\n• **Mac App Store** — for apps installed from the App Store.\n• **Electron updater** — the feed built into many Electron apps.\n• **Homebrew casks** — Homebrew's catalogue of Mac apps.\n• **GitHub Releases** — for apps whose code lives on GitHub.\n• **winget catalog** — Windows package data, used only as a hint for apps nothing else knows.",
+            "A source's answer counts for more the more surely it recognised the app: from a feed inside the app, by bundle ID, by name, or by a guess. Between equally sure answers, the vendor's own feed beats the App Store, then GitHub, then Homebrew, then winget.",
+            "**Confidence** is high for in-app and bundle-ID matches, medium for name matches and low for guesses. A guess alone only ever shows **Possibly newer**, never **Update available**, and is never installed.",
+        ]
+        case .review: [
+            "Apps matched only by name appear in **Needs Review**. In the inspector, **Confirm** a source to trust its match, or choose **Not This App** to drop it (Undo brings it back).",
+            "Under **Settings for This App** you can ignore the app, follow its beta releases, or point it at a GitHub repository (and tag prefix) or a Homebrew cask when the automatic match is wrong.",
+        ]
+        case .installing: [
+            "Click **Update to …** in the inspector, right-click an app, or use **Update All** in the toolbar. Updates install one at a time; progress shows in the Status column, and apps you updated stay in the list until you check again.",
+            "Each update uses the most trustworthy way available:",
+            "1. Apps their vendor's updater manages (Microsoft AutoUpdate, Adobe, JetBrains Toolbox) are left to it.\n2. App Store apps update through the App Store.\n3. Apps installed with Homebrew update with `brew upgrade --cask` (or `brew reinstall` when Homebrew already lists the new version).\n4. Otherwise the new version is downloaded — preferring a Sparkle feed, then an Electron feed, then Homebrew's download, then the GitHub release.",
+            "A running app is asked to quit (never forced) and reopened afterwards. The old version goes to the Trash. An app updated from Homebrew's download is then handed to Homebrew (adopted), so later updates go through `brew`.",
+            "**Installer packages** (.pkg) are checked and then opened in Installer for you to finish.",
+        ]
+        case .safety: [
+            "Before an app is replaced, the download must match its published checksum or signature (Sparkle Ed25519, SHA-512 or SHA-256) where one exists, and the new app must have a valid code signature from the **same developer (Team ID)** with the **same bundle ID** and a **newer version**.",
+            "An installer package signed by a different developer than the installed app is refused unless the download also matched a checksum or signature and Apple notarized it. Then you're shown who signed it and can open it once or always trust that signer for that app. Trusted signers are listed, with **Forget**, in the app's settings.",
+            "If a vendor's server still serves the version you already have (common with download links that don't include a version), the update stops and says so.",
+        ]
+        case .appManagement: [
+            "macOS only lets an updater replace other developers' apps once it's allowed in **System Settings › Privacy & Security › App Management**. There's no way for an app to ask for this ahead of time.",
+            "Mac Update Manager tests the permission after the first check and before **Update All**, by creating and deleting an empty file inside one of your apps; macOS shows its prompt then. While it's off, a banner links to the setting. You can also use **Mac Update Manager › Check App Management Permission** and **Open App Management Settings…**.",
+            "After turning it on, quit and reopen Mac Update Manager. Updates through Homebrew, the App Store or Installer don't need it. The `mum` command runs under your terminal app, so the terminal needs the permission instead.",
+        ]
+        case .history: [
+            "**History** lists every update with how it was installed. Select one to see the details.",
+            "**Restore** puts the previous version back from the Trash (the newer one goes to the Trash), as long as it's still there. If the update had handed the app to Homebrew, Homebrew's record is removed too. Updates done by Homebrew or the App Store can't be restored this way.",
+        ]
+        case .homebrew: [
+            "**Command-Line Tools** lists your Homebrew formulae, with outdated ones first. Click **Upgrade** on a row, right-click several, or use **Upgrade All**. Pinned formulae are left alone.",
+            "Upgrades run `brew upgrade --formula` one formula at a time and are recorded in History.",
+        ]
+        case .commandLine: [
+            "Choose **Mac Update Manager › Install Command-Line Tool…** to add `mum` to /usr/local/bin. It reads the same settings and history as the app.",
+            "`mum check` — apps with updates (`--all` for every app, `--json` for details)\n`mum update APP…` or `mum update --all` — install updates (`--dry-run` shows the plan, `--yes` skips the question)\n`mum history` and `mum restore N`\n`mum brew` — outdated formulae; `mum brew upgrade FORMULA…` or `--all`\n`mum permissions` — test App Management for your terminal\n`mum scan` — the app inventory",
+        ]
+        case .files: [
+            "Settings: `~/Library/Application Support/com.badamsz.MacUpdateManager/preferences.json`\nHistory: `…/com.badamsz.MacUpdateManager/history.json`\nCaches and downloads: `~/Library/Caches/com.badamsz.MacUpdateManager`",
+            "Deleting the cache folder is safe; it's rebuilt on the next check.",
+        ]
+        case .troubleshooting: [
+            "**An update failed.** Select the app; the inspector shows the full message. The Status column keeps it until you check again.",
+            "**\"Can't replace apps\"** — turn on App Management (see that topic), then reopen the app.",
+            "**A wrong version is shown.** Choose **Not This App** on the source that's wrong, or set the right GitHub repository or Homebrew cask in the app's settings.",
+            "**Source problems** at the bottom of the sidebar lists sources that couldn't be reached during the last check.",
+        ]
+        }
+    }
+}
+
+/// Replaces the Help menu's default item.
+struct HelpCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(replacing: .help) {
+            Button("Mac Update Manager Help") { openWindow(id: "help") }
+                .keyboardShortcut("?", modifiers: .command)
+        }
+    }
+}

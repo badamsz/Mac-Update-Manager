@@ -107,6 +107,9 @@ struct ContentView: View {
                 }
             }
             ToolbarItem(placement: .primaryAction) {
+                HelpButton()
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Button {
                     showInspector.toggle()
                 } label: {
@@ -248,10 +251,13 @@ struct AppsTable: View {
 
 struct ToolsTable: View {
     @Environment(AppModel.self) private var model
+    @State private var confirmUpgradeAll = false
+    @State private var selection = Set<CLIToolResult.ID>()
 
     var body: some View {
         let tools = model.visibleTools
-        Table(tools) {
+        let upgradable = model.upgradableTools
+        Table(tools, selection: $selection) {
             TableColumn("Formula") { tool in
                 VStack(alignment: .leading, spacing: 1) {
                     Text(tool.name)
@@ -270,7 +276,9 @@ struct ToolsTable: View {
             }
             .width(min: 80, ideal: 120)
             TableColumn("Status") { tool in
-                if tool.isPinned {
+                if let state = model.toolStates[tool.name] {
+                    InstallStateLabel(state: state)
+                } else if tool.isPinned {
                     Label("Pinned", systemImage: "pin.fill").foregroundStyle(.secondary)
                 } else if tool.isOutdated {
                     StatusLabel(status: .updateAvailable)
@@ -278,6 +286,44 @@ struct ToolsTable: View {
                     StatusLabel(status: .upToDate)
                 }
             }
+            TableColumn("") { tool in
+                if tool.isOutdated, !tool.isPinned, model.toolStates[tool.name]?.isPending != true {
+                    Button("Upgrade") { model.upgradeTools([tool]) }
+                        .controlSize(.small)
+                }
+            }
+            .width(min: 80, ideal: 90)
+        }
+        .contextMenu(forSelectionType: CLIToolResult.ID.self) { ids in
+            let picked = model.visibleTools.filter { ids.contains($0.id) && $0.isOutdated && !$0.isPinned }
+            if !picked.isEmpty {
+                Button(picked.count == 1 ? "Upgrade \(picked[0].name)" : "Upgrade \(picked.count) Formulae") {
+                    model.upgradeTools(picked)
+                }
+            }
+            if let tool = model.visibleTools.first(where: { ids.contains($0.id) }), let page = tool.homepage {
+                Button("Open Homepage") { NSWorkspace.shared.open(page) }
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if !upgradable.isEmpty || model.isUpgradingTools {
+                HStack {
+                    Text(model.isUpgradingTools ? "Upgrading with Homebrew…" : "\(upgradable.count) formulae can be upgraded")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Upgrade All (\(upgradable.count))") { confirmUpgradeAll = true }
+                        .disabled(upgradable.isEmpty)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(.bar)
+            }
+        }
+        .confirmationDialog("Upgrade \(upgradable.count) formulae with Homebrew?", isPresented: $confirmUpgradeAll) {
+            Button("Upgrade \(upgradable.count)") { model.upgradeTools(upgradable) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(upgradable.map(\.name).joined(separator: ", ") + "\n\nPinned formulae are left alone.")
         }
         .overlay {
             if tools.isEmpty {
@@ -330,5 +376,14 @@ struct AppManagementBanner: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(.orange.opacity(0.12))
+    }
+}
+
+struct HelpButton: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button { openWindow(id: "help") } label: { Label("Help", systemImage: "questionmark.circle") }
+            .help("Mac Update Manager Help (⌘?)")
     }
 }

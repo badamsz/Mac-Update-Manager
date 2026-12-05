@@ -14,6 +14,7 @@ let usage = """
 usage: mum scan  [--root DIR]... [--json]
        mum check [--root DIR]... [--inventory FILE] [--json] [--all]
        mum brew  [--json]
+       mum brew upgrade [FORMULA...|--all] [--dry-run] [--yes]
        mum update [APP...|--all] [--dry-run] [--yes] [--json]
        mum history [--json]
        mum restore N
@@ -217,6 +218,55 @@ case "permissions":
     #else
     print("App Management is a macOS setting.")
     #endif
+
+case "brew" where positional.first == "upgrade":
+    do {
+        let formulae = HomebrewFormulae()
+        let tools = try await formulae.installed()
+        let names = showAll
+            ? tools.filter { $0.isOutdated && !$0.isPinned }.map(\.name)
+            : Array(positional.dropFirst())
+        if names.isEmpty {
+            print(showAll ? "Every formula is up to date." : "name the formulae to upgrade, or pass --all")
+            exit(showAll ? 0 : 2)
+        }
+        if let bad = names.first(where: { !HomebrewFormulae.isValidName($0) }) {
+            FileHandle.standardError.write(Data("mum: invalid formula name \(bad)\n".utf8))
+            exit(2)
+        }
+        var rows = [["Formula", "Installed", "Latest"]]
+        for name in names {
+            let t = tools.first { $0.name == name }
+            rows.append([name, t?.installedVersion ?? "?", t?.latestVersion ?? "?"])
+        }
+        table(rows)
+        if dryRun { exit(0) }
+        if !assumeYes {
+            print("\nUpgrade \(names.count) with Homebrew? [y/N] ", terminator: "")
+            guard let answer = readLine(), ["y", "yes"].contains(answer.lowercased()) else { print("Nothing upgraded."); exit(0) }
+        }
+        // Run brew in the foreground so its progress shows.
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: formulae.brewPath!)
+        process.arguments = ["upgrade", "--formula"] + names
+        process.environment = ProcessInfo.processInfo.environment.merging(HomebrewFormulae.quietBrew) { $1 }
+        try process.run()
+        process.waitUntilExit()
+        if process.terminationStatus == 0 {
+            var history = UpdateHistory.load()
+            for name in names {
+                let t = tools.first { $0.name == name }
+                history.record(HistoryEntry(appName: name, bundleIdentifier: nil, appPath: "brew:\(name)",
+                                            fromVersion: t?.installedVersion ?? "?", toVersion: t?.latestVersion ?? "?",
+                                            method: "brew upgrade --formula \(name)"))
+            }
+            try? history.save()
+        }
+        exit(process.terminationStatus)
+    } catch {
+        FileHandle.standardError.write(Data("mum: \(error.localizedDescription)\n".utf8))
+        exit(1)
+    }
 
 case "brew":
     do {

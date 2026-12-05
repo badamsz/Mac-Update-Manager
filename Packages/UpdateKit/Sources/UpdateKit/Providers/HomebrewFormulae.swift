@@ -34,6 +34,21 @@ public struct HomebrewFormulae: Sendable {
         return try Self.parse(data)
     }
 
+    /// Formula names as Homebrew spells them ("node@22", "user/tap/tool").
+    public static func isValidName(_ name: String) -> Bool {
+        !name.isEmpty && !name.hasPrefix("-") && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "@+._/-".contains($0)) }
+    }
+
+    /// `brew upgrade --formula <names>`. Pinned formulae are skipped by
+    /// Homebrew itself. Returns brew's output.
+    @discardableResult
+    public func upgrade(_ names: [String], timeout: TimeInterval = 3600) async throws -> String {
+        guard let brewPath else { throw Failure.brewMissing }
+        guard !names.isEmpty, names.allSatisfy(Self.isValidName) else { throw Failure.brewFailed(2, "invalid formula name") }
+        let data = try await Self.run(brewPath, ["upgrade", "--formula"] + names, environment: Self.quietBrew, timeout: timeout)
+        return String(decoding: data, as: UTF8.self)
+    }
+
     public static func parse(_ data: Data) throws -> [CLIToolResult] {
         struct Info: Decodable {
             struct Formula: Decodable {
@@ -68,7 +83,7 @@ public struct HomebrewFormulae: Sendable {
     }
 
     /// For read-only brew calls: no auto-update, no analytics.
-    static let quietBrew = ["HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ANALYTICS": "1", "HOMEBREW_NO_ENV_HINTS": "1"]
+    public static let quietBrew = ["HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ANALYTICS": "1", "HOMEBREW_NO_ENV_HINTS": "1"]
 
     /// Runs a helper tool and returns its standard output. Fails on a
     /// non-zero exit, with standard error as the message, or after

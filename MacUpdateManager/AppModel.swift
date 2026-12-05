@@ -172,6 +172,44 @@ final class AppModel {
         }
     }
 
+    // MARK: Homebrew formulae
+
+    /// Per-formula upgrade progress, keyed by formula name.
+    private(set) var toolStates: [String: InstallState] = [:]
+    private(set) var isUpgradingTools = false
+
+    var upgradableTools: [CLIToolResult] {
+        tools.filter { $0.isOutdated && !$0.isPinned && toolStates[$0.name]?.isPending != true }
+    }
+
+    /// Upgrades formulae one at a time so each row shows its own result.
+    func upgradeTools(_ list: [CLIToolResult]) {
+        let queue = list.filter { toolStates[$0.name]?.isPending != true }
+        guard !queue.isEmpty else { return }
+        for tool in queue { toolStates[tool.name] = .queued }
+        Task {
+            isUpgradingTools = true
+            let formulae = HomebrewFormulae()
+            var history = UpdateHistory.load()
+            for tool in queue {
+                toolStates[tool.name] = .running(.runningHomebrew)
+                do {
+                    try await formulae.upgrade([tool.name])
+                    toolStates[tool.name] = .done("Upgraded to \(tool.latestVersion) with Homebrew.")
+                    history.record(HistoryEntry(appName: tool.name, bundleIdentifier: nil, appPath: "brew:\(tool.name)",
+                                                fromVersion: tool.installedVersion, toVersion: tool.latestVersion,
+                                                method: "brew upgrade --formula \(tool.name)"))
+                } catch {
+                    toolStates[tool.name] = .failed(error.localizedDescription)
+                }
+            }
+            try? history.save()
+            self.history = UpdateHistory.load()
+            if let list = try? await formulae.installed() { tools = list }
+            isUpgradingTools = false
+        }
+    }
+
     // MARK: App Management permission
 
     /// Tests the permission (macOS shows its prompt the first time).
@@ -219,6 +257,7 @@ final class AppModel {
         defer { isChecking = false }
         if !keepFinished {
             installStates = installStates.filter { $0.value.isPending }
+            toolStates = toolStates.filter { $0.value.isPending }
         }
 
         let prefs = preferences

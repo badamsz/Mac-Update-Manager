@@ -30,6 +30,10 @@ Before anything is replaced, the new app must have a valid code signature from t
 
 History is kept in `~/Library/Application Support/com.badamsz.MacUpdateManager/history.json`.
 
+**Command-line tools.** The Command-Line Tools section lists your Homebrew formulae; **Upgrade** a row, several from the right-click menu, or **Upgrade All** (pinned formulae are left alone).
+
+**Help** is in the Help menu (⌘?) and the toolbar. How the code fits together is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## How it decides
 
 1. **Match.** Each source reports how it recognised the app: from a feed or receipt *in the app*, by *bundle ID* (or because Homebrew installed it), by *app name*, or by a *name guess*.
@@ -82,6 +86,8 @@ mum update Firefox VLC       # install some (asks first; --yes to skip)
 mum update --all             # install every update it can
 mum history                  # past updates
 mum restore 1                # put back the version before update 1
+mum brew upgrade --all       # upgrade outdated Homebrew formulae (or name them)
+mum permissions              # is App Management on for this terminal?
 ```
 
 From a clone of the repo, without the app:

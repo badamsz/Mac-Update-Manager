@@ -48,6 +48,15 @@ final class PlannerTests: XCTestCase {
         XCTAssertEqual(plan.adoptCask, "netnewswire")
     }
 
+    func testInstallerPackagesAreNotAdopted() throws {
+        let app = InstalledApp.make("zoom.us", version: "7.1.9", bundleID: "us.zoom.xos")
+        let r = result(app, [VersionCandidate(source: .homebrewCask, version: "7.2.5.90525", matchStrength: .verified, identifier: "zoom",
+                                              downloadURL: URL(string: "https://cdn.zoom.us/prod/7.2.5.90525/arm64/zoomusInstallerFull.pkg"),
+                                              sha256: "abc")])
+        let plan = try XCTUnwrap(planner.plan(r))
+        XCTAssertNil(plan.adoptCask, "Installer finishes after we're done; nothing to adopt then")
+    }
+
     func testGitHubOnlyVersionResolvesAssetsLater() throws {
         let app = InstalledApp.make("balenaEtcher", version: "2.1.6", bundleID: "io.balena.etcher")
         let r = result(app, [

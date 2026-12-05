@@ -242,7 +242,10 @@ nonisolated func matches(_ app: InstalledApp, _ query: String) -> Bool {
             }
             for r in found {
                 if r.status != .updateAvailable {
-                    print("\(r.app.name): \(r.status.displayName.lowercased()), nothing to install.")
+                    // Several apps can share a name (an App Store copy and a
+                    // direct download); say which one this is.
+                    let which = found.count > 1 ? " (\(r.app.path))" : ""
+                    print("\(r.app.name)\(which): \(r.status.displayName.lowercased()), nothing to install.")
                 }
                 picked.append(r)
             }

@@ -1,12 +1,58 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
-/// Lists a GitHub release's downloads from its public "expanded assets"
-/// page (no API token) and picks the one for this Mac.
+/// One downloadable file of a release; `sha256` comes from GitHub's
+/// published digest (API only).
+public struct GitHubAsset: Sendable, Hashable {
+    public var url: URL
+    public var sha256: String?
+
+    public init(url: URL, sha256: String? = nil) {
+        self.url = url
+        self.sha256 = sha256
+    }
+}
+
+/// Lists a GitHub release's downloads and picks the one for this Mac. With
+/// a token it uses the API, which includes each asset's SHA-256 digest;
+/// without one it reads the public "expanded assets" page.
 public struct GitHubAssets: Sendable {
     public let fetcher: any HTTPFetching
+    public let token: String?
 
-    public init(fetcher: any HTTPFetching) {
+    public init(fetcher: any HTTPFetching, token: String? = GitHubToken.current()) {
         self.fetcher = fetcher
+        self.token = token
+    }
+
+    public func release(repository: String, tag: String) async throws -> [GitHubAsset] {
+        if token != nil, let assets = try? await apiAssets(repository: repository, tag: tag), !assets.isEmpty {
+            return assets
+        }
+        return try await assets(repository: repository, tag: tag).map { GitHubAsset(url: $0) }
+    }
+
+    func apiAssets(repository: String, tag: String) async throws -> [GitHubAsset] {
+        let escapedTag = tag.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? tag
+        guard let url = URL(string: "https://api.github.com/repos/\(repository)/releases/tags/\(escapedTag)") else { throw URLError(.badURL) }
+        var request = URLRequest(url: url)
+        GitHubToken.authorize(&request, token: token)
+        let (data, response) = try await fetcher.send(request)
+        guard (200..<300).contains(response.statusCode) else { throw URLError(.badServerResponse) }
+        return try Self.parseAPI(data)
+    }
+
+    static func parseAPI(_ data: Data) throws -> [GitHubAsset] {
+        struct Release: Decodable {
+            struct Asset: Decodable { let browser_download_url: URL; let digest: String? }
+            let assets: [Asset]
+        }
+        return try JSONDecoder().decode(Release.self, from: data).assets.map { asset in
+            let hex = asset.digest.flatMap { $0.hasPrefix("sha256:") ? String($0.dropFirst(7)) : nil }
+            return GitHubAsset(url: asset.browser_download_url, sha256: hex)
+        }
     }
 
     public func assets(repository: String, tag: String) async throws -> [URL] {

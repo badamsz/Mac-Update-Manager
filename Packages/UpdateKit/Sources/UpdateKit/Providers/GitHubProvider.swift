@@ -12,8 +12,12 @@ public struct GitHubProvider: UpdateProvider {
     public let store: CaskCatalogStore?
     public let preferences: Preferences
     public let maxConcurrentRequests: Int
+    /// Optional; with it the newest-release lookup uses the API.
+    public let token: String?
 
-    public init(cache: CachedFetcher, store: CaskCatalogStore?, preferences: Preferences = Preferences(), maxConcurrentRequests: Int = 6) {
+    public init(cache: CachedFetcher, store: CaskCatalogStore?, preferences: Preferences = Preferences(), maxConcurrentRequests: Int = 6,
+                token: String? = GitHubToken.current()) {
+        self.token = token
         self.cache = cache
         self.store = store
         self.preferences = preferences
@@ -110,6 +114,10 @@ public struct GitHubProvider: UpdateProvider {
     /// Follows github.com/<repo>/releases/latest to the newest stable
     /// release's tag page. No API token needed.
     func latestRelease(_ repository: String, tagPrefix: String?) async -> GitHubReleaseFeed.Release? {
+        if token != nil, let release = await apiLatestRelease(repository) {
+            if let tagPrefix, release.tagPrefix.lowercased() != tagPrefix.lowercased() { return nil }
+            return release
+        }
         guard let url = URL(string: "https://github.com/\(repository)/releases/latest") else { return nil }
         var request = URLRequest(url: url)
         request.httpMethod = "HEAD"
@@ -122,6 +130,19 @@ public struct GitHubProvider: UpdateProvider {
         let release = GitHubReleaseFeed.Release(tag: tag, url: response.url)
         guard let version = release.version.flatMap(AppVersion.init), !version.isPrerelease else { return nil }
         if let tagPrefix, release.tagPrefix.lowercased() != tagPrefix.lowercased() { return nil }
+        return release
+    }
+
+    /// GET /repos/<repo>/releases/latest (newest non-prerelease, non-draft).
+    func apiLatestRelease(_ repository: String) async -> GitHubReleaseFeed.Release? {
+        struct Latest: Decodable { let tag_name: String; let html_url: URL? }
+        guard let url = URL(string: "https://api.github.com/repos/\(repository)/releases/latest") else { return nil }
+        var request = URLRequest(url: url)
+        GitHubToken.authorize(&request, token: token)
+        guard let (data, response) = try? await cache.fetcher.send(request), (200..<300).contains(response.statusCode),
+              let latest = try? JSONDecoder().decode(Latest.self, from: data) else { return nil }
+        let release = GitHubReleaseFeed.Release(tag: latest.tag_name, url: latest.html_url)
+        guard let version = release.version.flatMap(AppVersion.init), !version.isPrerelease else { return nil }
         return release
     }
 

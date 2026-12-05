@@ -58,9 +58,11 @@ Problems reaching a source are collected as `SourceIssue`s instead of failing th
 | `AppStoreProvider` | iTunes lookup API | App Store receipt (*embedded*) | two passes: Mac software, then universal apps whose devices include Mac; only source that decides App Store apps |
 | `ElectronProvider` | `app-update.yml` → `latest-mac.yml` | feed inside the app (*embedded*) | carries SHA-512; retries with a browser User-Agent on 403 |
 | `HomebrewCaskProvider` | `formulae.brew.sh/api/cask.json` (`CaskCatalogStore`, ETag) | bundle ID / Team ID from artifacts and zap paths (*verified*), Caskroom ownership, or name | carries SHA-256 and download URL; marks deprecated/disabled casks *stale* (a floor, not an answer) |
-| `GitHubProvider` | `releases.atom`, `releases/latest` redirect | repository named by a cask, an app's feed URL, winget, or the user | tag prefixes for repos with several products; no API token needed |
+| `GitHubProvider` | `releases.atom`; newest release from the API (with a token) or the `releases/latest` redirect | repository named by a cask, an app's feed URL, winget, or the user | tag prefixes for repos with several products; works without a token |
 | `WingetProvider` | bundled `winget-go lookup --details` | exact name (*hint*) | fallback only; Windows versions, never enough for "update available" alone; may name a GitHub repository |
 | `HomebrewFormulae` | local `brew info --json=v2 --installed` | — | command-line tools, shown separately (§9) |
+
+**GitHub token (optional).** `GitHubToken` reads `MUM_GITHUB_TOKEN` / `GITHUB_TOKEN` or the login Keychain (service `com.badamsz.MacUpdateManager.github`); it is sent only to `api.github.com`. With it, newest-release lookups use `GET /repos/{repo}/releases/latest` (5,000 requests/hour instead of 60), and `GitHubAssets.release` lists assets through `GET /repos/{repo}/releases/tags/{tag}`, whose `digest` (`sha256:…`) becomes the download's SHA-256. Without it, assets come from the public `expanded_assets` page with no digest. `GitHubToken.verify` checks a token against `/rate_limit` and `/user`.
 
 `UpdateProvider` is the protocol all of them implement. `HTTPFetching` is injected everywhere so tests run offline against fixtures (`StubFetcher`).
 
@@ -69,6 +71,7 @@ Problems reaching a source are collected as `SourceIssue`s instead of failing th
 A `VersionCandidate` has a `source`, `version`/`build`, and a **match strength**: `hint < name < verified < embedded`. The resolver:
 
 - Drops candidates the user rejected; treats confirmed ones as *verified* (`Preferences.confirmedMatches`/`rejectedMatches`, keyed by `source:identifier`).
+- **Ignoring** (applied in `UpdateChecker.resolve`): an app can be ignored for good (`ignored`) or until a date (`ignoredUntil`), and single versions skipped for good or until a date (`skippedVersions: [VersionSkip]`, matched with version-spelling tolerance). Ignored apps and skipped versions get status `ignored` with the reason in the explanation. `Preferences.prune(using:)` runs after every check (app and `mum`) and drops snoozes and skips whose date has passed, and any skipped version once a newer release than it is available.
 - Picks the strongest match; ties go by **trust rank** (vendor feed > App Store > GitHub > Homebrew > winget).
 - App Store apps are decided by the App Store alone; others' answers are shown as notes ("Homebrew lists X outside the App Store").
 - Compares with `AppVersion` (handles `v1.2`, `1.2.3,456`, `2.0b3`, `6.0.2 (6020)`, pre-releases), Sparkle builds, build-number schemes, and "short.build" forms.
@@ -93,7 +96,7 @@ AppCheckResult ──► UpdatePlanner ──► UpdatePlan ──► UpdateEngi
 
 **`UpdateEngine`** (macOS only) carries it out:
 
-- **Download** with the source's User-Agent; **verify** with `DownloadVerifier` (Ed25519 via CryptoKit Curve25519, SHA-512 base64/hex, SHA-256 hex); **sniff** the archive type from magic bytes.
+- **Download** with the source's User-Agent (GitHub assets carry GitHub's SHA-256 digest when a token is set); **verify** with `DownloadVerifier` (Ed25519 via CryptoKit Curve25519, SHA-512 base64/hex, SHA-256 hex); **sniff** the archive type from magic bytes.
 - **Unpack**: `hdiutil attach -nobrowse -readonly` (answers licence prompts), `ditto -x -k`, `tar -xf`. A disk image holding a package goes to the package path.
 - **Check the new bundle** (`checkReplacement`): valid code signature (`SecStaticCodeCheckValidity`, strict, all architectures, nested code), same Team ID, same bundle ID, newer version (or newer build at the same version). With no Team ID on the installed app, a download without a checksum is refused. A download that holds the installed version reports that the vendor still serves it.
 - **Swap**: ask the app to quit (never force), move the old bundle to the Trash, move the new one into place — under the new bundle name when the old name contains its version. Falls back to an administrator prompt (AppleScript) when the folder needs it, and restores the old bundle if the move fails. Relaunches the app if it was running.
@@ -118,7 +121,7 @@ The app is also a menu-bar agent; there is no separate daemon.
 - **`AppModel.backgroundCheck`**: full check (finished installs stay visible), App Management probe on first launch, `softwareupdate --list` (`MacOSUpdate`), then:
   - **Notifications** — `NotificationPlanner.newUpdates` keeps updates not announced before (`appID@version` keys in UserDefaults), not muted, not ignored, not guesses; `notice(for:formulae:)` groups them into one alert. Posted through `NotificationHandler` (UserNotifications, category with Update All / Show; a newer alert replaces the previous one). Nothing is posted while the app is active (marked as seen) or during quiet hours (not marked, so the next check announces it).
   - **Automatic installs** — `AutoInstallPolicy` returns plans only for apps with `autoInstall` set and methods that finish unattended (Homebrew cask, download that isn't a package, GitHub release); they go through the normal install queue and checks. Optionally `brew upgrade` for outdated formulae.
-- **App-wide settings** (`AppSettings`, UserDefaults): interval, notifications, quiet hours (`QuietHours`, may cross midnight), automatic formula upgrades, menu bar item, hide Dock icon, open at login (`SMAppService.mainApp`). Per-app `muted` and `autoInstall` live in `preferences.json`.
+- **App-wide settings** (`AppSettings`, UserDefaults; the GitHub token is in the Keychain): interval, notifications, quiet hours (`QuietHours`, may cross midnight), automatic formula upgrades, menu bar item, hide Dock icon, open at login (`SMAppService.mainApp`). Per-app `muted` and `autoInstall` live in `preferences.json`.
 - **Lifecycle** (`AppDelegate`): the app keeps running after the window closes while the menu bar item is shown; closing the window switches to the accessory activation policy (no Dock icon) if chosen. Launched as a login item (detected from the launch Apple event), the main window is dismissed at once.
 
 ## 8. The app
@@ -134,7 +137,7 @@ The app is also a menu-bar agent; there is no separate daemon.
 
 ## 10. The `mum` command
 
-`Sources/mum/main.swift`: `scan`, `check [--all] [--json] [--inventory FILE]`, `update APP…|--all [--dry-run] [--yes] [--json] [--results FILE]` (alias `upgrade`), `history`, `restore N`, `brew`, `brew upgrade FORMULA…|--all`, `macos`, `permissions`. It's built as the `mum` target, embedded at `Contents/Helpers/mum`, and linked into `/usr/local/bin` from the app menu.
+`Sources/mum/main.swift`: `scan`, `check [--all] [--json] [--inventory FILE]`, `update APP…|--all [--dry-run] [--yes] [--json] [--results FILE]` (alias `upgrade`), `history`, `restore N`, `ignore APP [--for 7d] [--version V]`, `unignore APP [--version V]`, `brew`, `brew upgrade FORMULA…|--all`, `macos`, `github-token [status|set|remove]`, `permissions`. It's built as the `mum` target, embedded at `Contents/Helpers/mum`, and linked into `/usr/local/bin` from the app menu.
 
 ## 11. winget-go helper
 
@@ -144,7 +147,8 @@ The winget catalog is reached through [winget-go](https://github.com/badamsz/win
 
 | What | Where |
 |---|---|
-| Preferences (per-app choices, trusted signers) | `~/Library/Application Support/com.badamsz.MacUpdateManager/preferences.json` |
+| GitHub token (optional) | login Keychain, service `com.badamsz.MacUpdateManager.github` |
+| Preferences (per-app choices, ignores and skipped versions, trusted signers) | `~/Library/Application Support/com.badamsz.MacUpdateManager/preferences.json` |
 | History | `…/com.badamsz.MacUpdateManager/history.json` |
 | App-wide settings, announced updates | UserDefaults (`com.badamsz.MacUpdateManager`) |
 | HTTP cache, cask catalog, install work folders | `~/Library/Caches/com.badamsz.MacUpdateManager/` |

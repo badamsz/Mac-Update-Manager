@@ -82,7 +82,7 @@ public struct UpdateChecker: Sendable {
         // or only by a source that stopped tracking them (MakeMKV).
         if !fallbackProviders.isEmpty {
             let unmatched = inventory.apps.filter { app in
-                !app.isAppleSystemApp && !preferences[app].ignored
+                !app.isAppleSystemApp && !preferences[app].isIgnored()
                     && (merged[app.id] ?? []).allSatisfy { $0.matchStrength < .name || $0.isStale }
             }
             if !unmatched.isEmpty {
@@ -120,10 +120,23 @@ public struct UpdateChecker: Sendable {
             }
         var result = resolver.resolve(app, candidates: adjusted)
         result.rejected = candidates.filter { pref.rejectedMatches.contains($0.matchKey) }
+        let now = Date()
         if pref.ignored {
             result.status = .ignored
             result.explanation = "You chose to ignore this app. " + result.explanation
+        } else if let until = pref.ignoredUntil, until > now {
+            result.status = .ignored
+            result.explanation = "Ignored until \(Self.day(until)). " + result.explanation
+        } else if [.updateAvailable, .possiblyNewer].contains(result.status),
+                  let version = result.best?.version, let skip = pref.skip(for: version, at: now) {
+            result.status = .ignored
+            let span = skip.until.map { " until \(Self.day($0))" } ?? ""
+            result.explanation = "You skipped version \(version)\(span); a newer release will show again. " + result.explanation
         }
         return result
+    }
+
+    static func day(_ date: Date) -> String {
+        date.formatted(date: .abbreviated, time: .omitted)
     }
 }

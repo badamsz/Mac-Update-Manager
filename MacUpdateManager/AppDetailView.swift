@@ -64,6 +64,13 @@ struct AppDetailView: View {
             Text(result.explanation)
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
+            if result.status.isActionable, let version = result.availableVersion {
+                SkipVersionMenu(app: result.app, version: version)
+            } else if result.status == .ignored, let version = result.availableVersion,
+                      model.preference(for: result.app).skip(for: version) != nil {
+                Button("Show \(version) Again") { model.unskip(version, of: result.app) }
+                    .buttonStyle(.link)
+            }
         }
         .padding(12)
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
@@ -258,10 +265,7 @@ private struct AppSettingsView: View {
         let pref = model.preference(for: app)
         VStack(alignment: .leading, spacing: 8) {
             Text("Settings for This App").font(.headline)
-            Toggle("Ignore this app", isOn: Binding(
-                get: { pref.ignored },
-                set: { model.setIgnored($0, for: app) }
-            ))
+            IgnoreControls(app: app, pref: pref)
             Toggle("Include beta releases", isOn: Binding(
                 get: { pref.channels.contains("beta") },
                 set: { model.setBetaChannel($0, for: app) }
@@ -331,5 +335,95 @@ private struct AppSettingsView: View {
 
     private func changed(_ pref: AppPreference) -> Bool {
         github != (pref.githubRepository ?? "") || tagPrefix != (pref.githubTagPrefix ?? "") || cask != (pref.caskToken ?? "")
+    }
+}
+
+/// Choices for how long to ignore something.
+enum IgnorePeriod: CaseIterable, Identifiable {
+    case day, week, month, forever
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .day: "For a Day"
+        case .week: "For a Week"
+        case .month: "For a Month"
+        case .forever: "Permanently"
+        }
+    }
+
+    var until: Date? {
+        let calendar = Calendar.current
+        switch self {
+        case .day: return calendar.date(byAdding: .day, value: 1, to: Date())
+        case .week: return calendar.date(byAdding: .weekOfYear, value: 1, to: Date())
+        case .month: return calendar.date(byAdding: .month, value: 1, to: Date())
+        case .forever: return nil
+        }
+    }
+}
+
+/// "Skip 3.0.24 ▾": hide this version until a newer one comes out.
+struct SkipVersionMenu: View {
+    @Environment(AppModel.self) private var model
+    let app: InstalledApp
+    let version: String
+
+    var body: some View {
+        Menu("Skip \(version)") {
+            Section("Hide this version; a newer release shows again") {
+                ForEach(IgnorePeriod.allCases) { period in
+                    Button(period == .forever ? "Until a Newer Release" : period.title) {
+                        model.skip(version, of: app, until: period.until)
+                    }
+                }
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .font(.callout)
+    }
+}
+
+/// Ignore the whole app, for good or for a while; and the skipped versions.
+private struct IgnoreControls: View {
+    @Environment(AppModel.self) private var model
+    let app: InstalledApp
+    let pref: AppPreference
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                if pref.ignored {
+                    Label("Ignored", systemImage: "eye.slash")
+                } else if let until = pref.ignoredUntil, until > Date() {
+                    Label("Ignored until \(until.formatted(date: .abbreviated, time: .shortened))", systemImage: "moon.zzz")
+                } else {
+                    Menu("Ignore This App") {
+                        ForEach(IgnorePeriod.allCases) { period in
+                            Button(period.title) { model.ignore(app, until: period.until) }
+                        }
+                    }
+                    .fixedSize()
+                }
+                Spacer()
+                if pref.isIgnored() {
+                    Button("Stop Ignoring") { model.stopIgnoring(app) }
+                        .buttonStyle(.link)
+                }
+            }
+            ForEach(pref.skippedVersions, id: \.self) { skip in
+                HStack {
+                    Text(skip.until.map { "Skipping \(skip.version) until \($0.formatted(date: .abbreviated, time: .omitted))" }
+                         ?? "Skipping \(skip.version) until a newer release")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Show Again") { model.unskip(skip.version, of: app) }
+                        .buttonStyle(.link)
+                }
+            }
+        }
     }
 }

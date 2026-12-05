@@ -92,7 +92,8 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
         ]
         case .review: [
             "Apps matched only by name appear in **Needs Review**. In the inspector, **Confirm** a source to trust its match, or choose **Not This App** to drop it (Undo brings it back).",
-            "Under **Settings for This App** you can ignore the app, follow its beta releases, or point it at a GitHub repository (and tag prefix) or a Homebrew cask when the automatic match is wrong.",
+            "**Ignore This App** hides an app permanently or for a day, a week or a month. **Skip** (under the verdict, or by right-clicking) hides just the version on offer — for good or for a while — and the skip clears itself as soon as a newer release comes out. Ignored apps and skipped versions are listed under **Ignored**, with **Stop Ignoring** and **Show Again**.",
+            "Under **Settings for This App** you can also follow its beta releases, or point it at a GitHub repository (and tag prefix) or a Homebrew cask when the automatic match is wrong.",
         ]
         case .installing: [
             "Click **Update to …** in the inspector, right-click an app, or use **Update All** in the toolbar. Updates install one at a time; progress shows in the Status column, and apps you updated stay in the list until you check again.",
@@ -121,7 +122,7 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
         ]
         case .commandLine: [
             "Choose **Mac Update Manager › Install Command-Line Tool…** to add `mum` to /usr/local/bin. It reads the same settings and history as the app.",
-            "`mum check` — apps with updates (`--all` for every app, `--json` for details)\n`mum update APP…` or `mum update --all` — install updates (`--dry-run` shows the plan, `--yes` skips the question)\n`mum history` and `mum restore N`\n`mum brew` — outdated formulae; `mum brew upgrade FORMULA…` or `--all`\n`mum permissions` — test App Management for your terminal\n`mum macos` — macOS updates from Software Update\n`mum scan` — the app inventory",
+            "`mum check` — apps with updates (`--all` for every app, `--json` for details)\n`mum update APP…` or `mum update --all` — install updates (`--dry-run` shows the plan, `--yes` skips the question)\n`mum history` and `mum restore N`\n`mum brew` — outdated formulae; `mum brew upgrade FORMULA…` or `--all`\n`mum ignore APP --for 7d` or `--version V`, `mum unignore APP` — ignore an app or skip a version\n`mum github-token set` — save a GitHub token\n`mum permissions` — test App Management for your terminal\n`mum macos` — macOS updates from Software Update\n`mum scan` — the app inventory",
         ]
         case .files: [
             "Per-app settings: `~/Library/Application Support/com.badamsz.MacUpdateManager/preferences.json`\nHistory: `…/com.badamsz.MacUpdateManager/history.json`\nCaches and downloads: `~/Library/Caches/com.badamsz.MacUpdateManager`",
@@ -131,7 +132,7 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
             "**An update failed.** Select the app; the inspector shows the full message. The Status column keeps it until you check again.",
             "**\"Can't replace apps\"** — turn on App Management (see that topic), then reopen the app.",
             "**A wrong version is shown.** Choose **Not This App** on the source that's wrong, or set the right GitHub repository or Homebrew cask in the app's settings.",
-            "**Source problems** at the bottom of the sidebar lists sources that couldn't be reached during the last check.",
+            "**Source problems** at the bottom of the sidebar lists sources that couldn't be reached during the last check. If GitHub shows up there with HTTP 403 or 429, add a GitHub token in **Settings › GitHub**: it raises GitHub's hourly limit and lets GitHub downloads be checked against their published SHA-256.",
         ]
         }
     }

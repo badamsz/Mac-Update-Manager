@@ -382,6 +382,10 @@ final class AppModel {
         }
 
         (run, installedCasks) = await appsTask.value
+        // Ignores and skips that are over (date passed, newer release out).
+        if preferences.prune(using: results) {
+            try? preferences.save()
+        }
         switch await toolsTask.value {
         case let .success(list):
             tools = list
@@ -492,7 +496,80 @@ final class AppModel {
     }
 
     func setIgnored(_ ignored: Bool, for app: InstalledApp) {
-        update(app, recheck: false) { $0.ignored = ignored }
+        if ignored { ignore(app, until: nil) } else { stopIgnoring(app) }
+    }
+
+    /// Ignores an app for good (`until` nil) or until a date.
+    func ignore(_ app: InstalledApp, until: Date?) {
+        update(app, recheck: false) { pref in
+            pref.ignored = until == nil
+            pref.ignoredUntil = until
+        }
+    }
+
+    func stopIgnoring(_ app: InstalledApp) {
+        update(app, recheck: false) { pref in
+            pref.ignored = false
+            pref.ignoredUntil = nil
+        }
+    }
+
+    /// Skips one version for good or until a date; a newer release shows
+    /// again and clears the skip.
+    func skip(_ version: String, of app: InstalledApp, until: Date?) {
+        update(app, recheck: false) { pref in
+            pref.skippedVersions.removeAll { $0.matches(version) }
+            pref.skippedVersions.append(VersionSkip(version: version, until: until))
+        }
+    }
+
+    func unskip(_ version: String, of app: InstalledApp) {
+        update(app, recheck: false) { $0.skippedVersions.removeAll { $0.matches(version) } }
+    }
+
+    // MARK: GitHub token
+
+    /// Whether a token is saved in the Keychain (environment tokens aside).
+    private(set) var hasGitHubToken = GitHubToken.keychainToken() != nil
+    private(set) var gitHubTokenMessage: String?
+    private(set) var isVerifyingGitHubToken = false
+
+    /// Checks the token with GitHub, then keeps it in the Keychain.
+    func saveGitHubToken(_ token: String) async {
+        let token = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !token.isEmpty else { return }
+        isVerifyingGitHubToken = true
+        defer { isVerifyingGitHubToken = false }
+        do {
+            let status = try await GitHubToken.verify(token)
+            try GitHubToken.save(token)
+            hasGitHubToken = true
+            gitHubTokenMessage = Self.describe(status, prefix: "Saved.")
+        } catch {
+            gitHubTokenMessage = error.localizedDescription
+        }
+    }
+
+    func testGitHubToken() async {
+        guard let token = GitHubToken.current() else { return }
+        isVerifyingGitHubToken = true
+        defer { isVerifyingGitHubToken = false }
+        do {
+            gitHubTokenMessage = Self.describe(try await GitHubToken.verify(token), prefix: "Working.")
+        } catch {
+            gitHubTokenMessage = error.localizedDescription
+        }
+    }
+
+    func removeGitHubToken() {
+        GitHubToken.delete()
+        hasGitHubToken = false
+        gitHubTokenMessage = "Removed. GitHub is checked without a token again."
+    }
+
+    private static func describe(_ status: GitHubToken.Status, prefix: String) -> String {
+        let who = status.login.map { " Signed in as \($0)." } ?? ""
+        return "\(prefix)\(who) \(status.remaining.formatted()) of \(status.limit.formatted()) API requests left this hour."
     }
 
     func confirm(_ candidate: VersionCandidate, for app: InstalledApp) {

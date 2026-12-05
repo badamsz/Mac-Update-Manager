@@ -18,6 +18,9 @@ usage: mum scan  [--root DIR]... [--json]
        mum update [APP...|--all] [--dry-run] [--yes] [--json]
        mum history [--json]
        mum restore N
+       mum ignore APP [--for 7d] [--version V]   ignore an app, or skip one version (until a newer release)
+       mum unignore APP [--version V]
+       mum github-token [status|set|remove]
        mum macos [--json]               macOS updates from Software Update (information only)
        mum permissions                  test App Management (needed to replace apps)
 
@@ -42,6 +45,8 @@ let command = rawCommand == "upgrade" ? "update" : rawCommand
 var roots: [URL] = []
 var inventoryFile: String?
 var resultsFile: String?
+var ignoreFor: String?
+var versionArg: String?
 var json = false
 var showAll = false
 var dryRun = false
@@ -59,6 +64,12 @@ while !arguments.isEmpty {
     case "--results":
         guard !arguments.isEmpty else { print(usage); exit(2) }
         resultsFile = (arguments.removeFirst() as NSString).expandingTildeInPath
+    case "--for":
+        guard !arguments.isEmpty else { print(usage); exit(2) }
+        ignoreFor = arguments.removeFirst()
+    case "--version":
+        guard !arguments.isEmpty else { print(usage); exit(2) }
+        versionArg = arguments.removeFirst()
     case "--json": json = true
     case "--all": showAll = true
     case "--dry-run": dryRun = true
@@ -146,6 +157,8 @@ case "check", "update":
         exit(1)
     }
     let run = await UpdateChecker.standard(preferences: preferences).check(inventory)
+    var pruned = preferences
+    if pruned.prune(using: run.results) { try? pruned.save() }
     if command == "update" {
         await update(run, inventory: inventory)
         exit(0)
@@ -205,6 +218,82 @@ case "restore":
     FileHandle.standardError.write(Data("mum: restoring needs macOS\n".utf8))
     exit(1)
     #endif
+
+case "ignore", "unignore":
+    guard let query = positional.first else {
+        FileHandle.standardError.write(Data("mum: name the app\n".utf8))
+        exit(2)
+    }
+    let apps = scanner.scan().apps.filter { matches($0, query) }
+    guard !apps.isEmpty else {
+        FileHandle.standardError.write(Data("mum: no installed app called \(query)\n".utf8))
+        exit(2)
+    }
+    var until: Date?
+    if let ignoreFor {
+        guard let date = IgnoreDuration.parse(ignoreFor) else {
+            FileHandle.standardError.write(Data("mum: --for takes a duration like 12h, 7d, 2w or 3m\n".utf8))
+            exit(2)
+        }
+        until = date
+    }
+    var prefs = (try? Preferences.load()) ?? Preferences()
+    for app in apps {
+        var pref = prefs[app]
+        switch (command, versionArg) {
+        case ("ignore", let version?):
+            pref.skippedVersions.removeAll { $0.matches(version) }
+            pref.skippedVersions.append(VersionSkip(version: version, until: until))
+            print("\(app.name): skipping \(version) " + (until.map { "until \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "until a newer release") + ".")
+        case ("ignore", nil):
+            pref.ignored = until == nil
+            pref.ignoredUntil = until
+            print("\(app.name): ignored" + (until.map { " until \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "") + ".")
+        case (_, let version?):
+            pref.skippedVersions.removeAll { $0.matches(version) }
+            print("\(app.name): \(version) shows again.")
+        default:
+            pref.ignored = false
+            pref.ignoredUntil = nil
+            pref.skippedVersions = []
+            print("\(app.name): no longer ignored.")
+        }
+        prefs[app] = pref
+    }
+    do { try prefs.save() } catch {
+        FileHandle.standardError.write(Data("mum: \(error.localizedDescription)\n".utf8))
+        exit(1)
+    }
+
+case "github-token":
+    switch positional.first ?? "status" {
+    case "set":
+        guard let entered = getpass("GitHub token (input hidden): ").map({ String(cString: $0) }),
+              !entered.trimmingCharacters(in: .whitespaces).isEmpty else { exit(2) }
+        do {
+            let status = try await GitHubToken.verify(entered.trimmingCharacters(in: .whitespaces))
+            try GitHubToken.save(entered.trimmingCharacters(in: .whitespaces))
+            print("Saved in the Keychain." + (status.login.map { " Signed in as \($0)." } ?? "") + " \(status.remaining) of \(status.limit) API requests left this hour.")
+        } catch {
+            FileHandle.standardError.write(Data("mum: \(error.localizedDescription)\n".utf8))
+            exit(1)
+        }
+    case "remove":
+        GitHubToken.delete()
+        print("Removed from the Keychain.")
+    default:
+        guard let token = GitHubToken.current() else {
+            print("No GitHub token. Add one with `mum github-token set` or Settings › GitHub.")
+            exit(0)
+        }
+        do {
+            let status = try await GitHubToken.verify(token)
+            print("Token works." + (status.login.map { " Signed in as \($0)." } ?? "") + " \(status.remaining) of \(status.limit) API requests left this hour.")
+        } catch {
+            FileHandle.standardError.write(Data("mum: \(error.localizedDescription)\n".utf8))
+            exit(1)
+        }
+    }
 
 case "macos":
     // Apple's Software Update, for information; mum never installs these.

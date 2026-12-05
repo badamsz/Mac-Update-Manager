@@ -121,9 +121,11 @@ public struct UpdateEngine: Sendable {
             progress(.runningHomebrew)
             outcome = try await brewUpgrade(plan, token: token)
         case let .githubRelease(repository, tag, version):
-            let assets = try await GitHubAssets(fetcher: fetcher).assets(repository: repository, tag: tag)
-            guard let url = GitHubAssets.pick(assets) else { throw InstallError.noMacAsset(repository) }
-            let spec = DownloadSpec(url: url, source: .github, version: version)
+            let assets = try await GitHubAssets(fetcher: fetcher).release(repository: repository, tag: tag)
+            guard let url = GitHubAssets.pick(assets.map(\.url)) else { throw InstallError.noMacAsset(repository) }
+            // GitHub's published digest, when the API (token) was used.
+            let digest = assets.first { $0.url == url }?.sha256
+            let spec = DownloadSpec(url: url, source: .github, version: version, sha256: digest)
             outcome = try await downloadAndInstall(plan, spec: spec, progress: progress)
         case let .download(spec):
             outcome = try await downloadAndInstall(plan, spec: spec, progress: progress)

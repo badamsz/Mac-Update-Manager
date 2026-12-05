@@ -8,6 +8,7 @@ struct SettingsView: View {
             GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }
             NotificationSettings().tabItem { Label("Notifications", systemImage: "bell") }
             AutomaticSettings().tabItem { Label("Automatic Updates", systemImage: "arrow.triangle.2.circlepath") }
+            GitHubSettings().tabItem { Label("GitHub", systemImage: "key") }
         }
         .frame(width: 520)
         .padding(.vertical, 8)
@@ -129,6 +130,50 @@ private struct AutomaticSettings: View {
                 }
                 Text("Automatic installs use the same safety checks. Updates that need you — installer packages, App Store pages, apps updated by their vendor — are announced instead.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct GitHubSettings: View {
+    @Environment(AppModel.self) private var model
+    @State private var token = ""
+
+    var body: some View {
+        Form {
+            Section {
+                if model.hasGitHubToken {
+                    LabeledContent("Token") { Text("Saved in your Keychain") }
+                    HStack {
+                        Button("Test") { Task { await model.testGitHubToken() } }
+                        Button("Remove", role: .destructive) { model.removeGitHubToken() }
+                    }
+                } else {
+                    SecureField("Personal access token", text: $token)
+                    Button("Check and Save") {
+                        Task {
+                            await model.saveGitHubToken(token)
+                            if model.hasGitHubToken { token = "" }
+                        }
+                    }
+                    .disabled(token.trimmingCharacters(in: .whitespaces).isEmpty || model.isVerifyingGitHubToken)
+                }
+                if model.isVerifyingGitHubToken {
+                    ProgressView().controlSize(.small)
+                } else if let message = model.gitHubTokenMessage {
+                    Text(message).font(.callout).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("GitHub token (optional)")
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Without a token, GitHub allows a limited number of lookups an hour, which a large check can run into. With one, GitHub releases are looked up through the API, and GitHub downloads are checked against the SHA-256 GitHub publishes for each file.")
+                    Text("Create a fine-grained token with **Public repositories (read-only)** access and no other permissions. It's kept in your login Keychain; `mum` uses it too, or the MUM_GITHUB_TOKEN / GITHUB_TOKEN environment variable.")
+                    Link("Create a token on GitHub…", destination: URL(string: "https://github.com/settings/personal-access-tokens/new")!)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

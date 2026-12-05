@@ -30,6 +30,14 @@ Before anything is replaced, the new app must have a valid code signature from t
 
 History is kept in `~/Library/Application Support/com.badamsz.MacUpdateManager/history.json`.
 
+## Ignoring apps and versions
+
+Right-click an app, or use its settings in the inspector, to **ignore** it permanently or for a day, a week or a month — or to **skip** just the version on offer. A skipped version stays hidden (for good or for a while) and the skip is cleared automatically as soon as a newer release comes out. Snoozes end on their own. Ignored apps and skipped versions are listed under **Ignored**, with the reason. From the command line: `mum ignore VLC --for 7d`, `mum ignore VLC --version 3.0.24`, `mum unignore VLC`.
+
+## GitHub token (optional)
+
+Settings › GitHub takes a personal access token (fine-grained, public repositories read-only, no other permissions). With it, GitHub releases are looked up through the API — far more lookups an hour — and GitHub downloads are checked against the SHA-256 GitHub publishes for each file. It's kept in your login Keychain; `mum github-token set` saves one from the terminal, and `MUM_GITHUB_TOKEN` or `GITHUB_TOKEN` work too.
+
 ## Menu bar and background checks
 
 Mac Update Manager lives in the menu bar: the icon shows how many updates are waiting, and its menu lists them with **Update** buttons, outdated Homebrew formulae, and macOS updates (for information — install those from Software Update). It checks every 6 hours (Settings › General; macOS may delay a check on battery or when the Mac is busy) and re-checks an app within seconds of it being installed or changed.

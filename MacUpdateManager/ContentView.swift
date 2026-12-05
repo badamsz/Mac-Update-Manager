@@ -231,6 +231,20 @@ struct AppsTable: View {
                 }
                 if let result = model.visibleResults.first(where: { $0.id == id }) {
                     Button("Open \(result.app.name)") { model.launch(result.app) }
+                    Divider()
+                    if result.status.isActionable, let version = result.availableVersion {
+                        Button("Skip \(version)") { model.skip(version, of: result.app, until: nil) }
+                    }
+                    if model.preference(for: result.app).isIgnored() {
+                        Button("Stop Ignoring") { model.stopIgnoring(result.app) }
+                    } else {
+                        Menu("Ignore \(result.app.name)") {
+                            ForEach(IgnorePeriod.allCases) { period in
+                                Button(period.title) { model.ignore(result.app, until: period.until) }
+                            }
+                        }
+                    }
+                    Divider()
                 }
                 Button("Reveal in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: id)])

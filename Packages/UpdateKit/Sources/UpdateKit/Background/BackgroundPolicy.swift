@@ -41,7 +41,7 @@ public enum NotificationPlanner {
         results.filter { result in
             result.status == .updateAvailable
                 && !preferences[result.app].muted
-                && !preferences[result.app].ignored
+                && !preferences[result.app].isIgnored()
                 && !alreadyNotified.contains(key(result))
         }
         .sorted { $0.app.name.localizedCaseInsensitiveCompare($1.app.name) == .orderedAscending }
@@ -69,7 +69,7 @@ public enum NotificationPlanner {
 public enum AutoInstallPolicy {
     public static func plans(for results: [AppCheckResult], planner: UpdatePlanner, preferences: Preferences) -> [UpdatePlan] {
         results.compactMap { result -> UpdatePlan? in
-            guard preferences[result.app].autoInstall, !preferences[result.app].ignored,
+            guard preferences[result.app].autoInstall, !preferences[result.app].isIgnored(),
                   let plan = planner.plan(result), isUnattended(plan.method) else { return nil }
             return plan
         }

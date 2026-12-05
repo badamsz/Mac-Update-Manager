@@ -61,11 +61,12 @@ public struct UpdatePlanner: Sendable {
             .filter { isTarget($0) && $0.downloadURL != nil && !$0.isStale }
             .sorted { Self.downloadRank($0) < Self.downloadRank($1) }
         if let chosen = downloads.first, let url = chosen.downloadURL {
-            let spec = DownloadSpec(
+            var spec = DownloadSpec(
                 url: url, source: chosen.source, version: chosen.version,
                 sha256: chosen.sha256, sha512: chosen.sha512,
                 edSignature: chosen.edSignature,
                 edPublicKey: chosen.source == .sparkle ? app.sparklePublicKey : nil)
+            spec.appUpdatesItself = chosen.selfUpdating ? true : nil
             // Installer packages finish in Installer, after we're done, so
             // there is nothing to adopt at that point.
             return UpdatePlan(app: app, targetVersion: target, method: .download(spec),

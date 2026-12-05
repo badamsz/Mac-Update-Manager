@@ -30,6 +30,8 @@ public struct DownloadSpec: Codable, Sendable, Hashable {
     public var edSignature: String?
     public var edPublicKey: String?
     public var kind: ArchiveKind?
+    /// The source says the app updates itself (Homebrew's auto_updates).
+    public var appUpdatesItself: Bool?
 
     public init(url: URL, source: UpdateSource, version: String, sha256: String? = nil, sha512: String? = nil,
                 edSignature: String? = nil, edPublicKey: String? = nil, kind: ArchiveKind? = nil) {

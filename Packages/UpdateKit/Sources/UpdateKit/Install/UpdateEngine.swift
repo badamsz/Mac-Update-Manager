@@ -30,6 +30,7 @@ public enum InstallError: LocalizedError {
     case noMacAsset(String)
     case commandFailed(String)
     case swapFailed(String)
+    case sameVersionServed(host: String, version: String, listed: String, app: String, updatesItself: Bool)
 
     public var errorDescription: String? {
         switch self {
@@ -39,6 +40,9 @@ public enum InstallError: LocalizedError {
         case .unknownArchive: "The download is not a disk image, zip, tarball or installer package."
         case let .noMacAsset(repo): "The GitHub release of \(repo) has no download for this Mac."
         case let .commandFailed(message): message
+        case let .sameVersionServed(host, version, listed, app, updatesItself):
+            "\(host) still serves \(version), the version you have, although \(listed) is listed. The vendor may be rolling it out gradually; try again later."
+                + (updatesItself ? " \(app) also updates itself, so opening it may get \(listed) sooner." : "")
         case let .swapFailed(message): "The new version could not be put in place: \(message). The previous version was left where it was."
         }
     }
@@ -226,7 +230,13 @@ public struct UpdateEngine: Sendable {
             return try await openPackage(packageInImage, plan: plan, spec: spec)
         }
         guard let newApp = findApp(in: staging, matching: plan.app) else { throw InstallError.noAppInDownload }
-        try checkReplacement(newApp, for: plan.app, spec: spec)
+        do {
+            try checkReplacement(newApp, for: plan.app, spec: spec)
+        } catch let VerificationError.olderVersion(installed, found) where found == installed {
+            throw InstallError.sameVersionServed(host: spec.url.host ?? "the vendor", version: found,
+                                                 listed: plan.targetVersion, app: plan.app.name,
+                                                 updatesItself: spec.appUpdatesItself == true)
+        }
 
         progress(.waitingToQuit)
         let wasRunning = try await quit(plan.app)

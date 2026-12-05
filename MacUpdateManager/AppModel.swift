@@ -3,96 +3,64 @@ import Foundation
 import Observation
 import UpdateKit
 
-/// What the window shows: the last check, the user's per-app decisions and
-/// the current filters.
+/// What the window and the menu bar show: the last check, the user's
+/// per-app decisions, the job queues and the current filters.
+///
+/// The model is split by concern: this file holds the state, checking and
+/// per-app decisions; `AppModel+Installing`, `+Uninstalling`, `+Tools` and
+/// `+Background` hold the rest. Decisions that don't need the UI live in
+/// UpdateKit (`ResultList`, `WorkQueue`, `NotificationPlanner`…) with tests.
+/// Stored properties set from those files are `var`; views only read them.
 @MainActor
 @Observable
 final class AppModel {
-    enum Section: String, CaseIterable, Identifiable, Hashable {
-        case updates = "Updates"
-        case review = "Needs Review"
-        case all = "All Apps"
-        case unsupported = "Unsupported"
-        case ignored = "Ignored"
-        case history = "History"
-        case tools = "Command-Line Tools"
+    typealias Section = LibrarySection
+    typealias InstallState = WorkState
 
-        var id: Self { self }
-
-        var symbol: String {
-            switch self {
-            case .updates: "arrow.down.circle"
-            case .review: "checkmark.seal"
-            case .all: "square.grid.2x2"
-            case .unsupported: "questionmark.circle"
-            case .ignored: "eye.slash"
-            case .history: "clock.arrow.circlepath"
-            case .tools: "terminal"
-            }
-        }
-    }
+    // MARK: Check results and preferences
 
     private(set) var run: CheckRun?
-    private(set) var tools: [CLIToolResult] = []
+    var tools: [CLIToolResult] = []
     private(set) var toolsError: String?
     private(set) var isChecking = false
     private(set) var preferences = Preferences()
     private(set) var preferencesError: String?
-
-    // Installing
-    enum InstallState: Equatable {
-        case queued
-        case running(InstallStage)
-        case done(String)
-        /// Opened in Installer or the App Store for you to finish.
-        case handedOff(String)
-        case failed(String)
-
-        var isPending: Bool {
-            switch self {
-            case .queued, .running: true
-            case .done, .handedOff, .failed: false
-            }
-        }
-    }
-
-    private(set) var installStates: [String: InstallState] = [:]
-    private(set) var installedCasks: Set<String> = []
-    private(set) var history = UpdateHistory.load()
-    private(set) var isInstalling = false
+    var installedCasks: Set<String> = []
+    var history = UpdateHistory.load()
+    /// A message for an alert (results of restores, uninstalls, errors).
     var alertMessage: String?
-    private var queue: [UpdatePlan] = []
-    private var engine = UpdateEngine()
 
-    /// A pending "installer signed by another developer" question.
-    struct SignerQuestion: Identifiable {
-        let id = UUID()
-        let mismatch: SignerMismatch
-        let reply: CheckedContinuation<SignerDecision, Never>
-    }
+    // MARK: Jobs (see AppModel+Installing, +Tools, +Uninstalling)
 
-    private(set) var signerQuestion: SignerQuestion?
+    /// App installs and uninstalls, keyed by app ID.
+    var installs = WorkQueue<String, UpdatePlan>()
+    var isInstalling = false
+    /// Formula upgrades and uninstalls, keyed by formula name.
+    var toolJobs = WorkQueue<String, CLIToolResult>()
+    var isUpgradingTools = false
+    var engine = UpdateEngine()
+    var signerQuestion: SignerQuestion?
+    var uninstallRequest: UninstallRequest?
+    var isPreparingUninstall = false
 
-    /// App Management (Privacy & Security), needed to replace other
-    /// developers' apps. Nil until checked.
-    private(set) var appManagement: AppManagementPermission.Status?
+    // MARK: Background agent and permissions (see AppModel+Background)
 
-    // Background agent (Phase 4)
     let settings = AppSettings()
+    let github = GitHubTokenModel()
     @ObservationIgnored private(set) var agent: BackgroundAgent!
     /// Apple's Software Update list, for information only.
-    private(set) var macOSUpdates: [MacOSUpdate] = []
+    var macOSUpdates: [MacOSUpdate] = []
+    /// App Management (Privacy & Security); nil until checked.
+    var appManagement: AppManagementPermission.Status?
     /// Opens the main window; set by a view that has `openWindow`.
     @ObservationIgnored var openMainWindowAction: (() -> Void)?
+
+    // MARK: Filters and selection
 
     var section: Section = .updates
     var searchText = ""
     var selection: AppCheckResult.ID?
     var historySelection: HistoryEntry.ID?
-
-    var selectedHistoryEntry: HistoryEntry? {
-        history.entries.first { $0.id == historySelection }
-    }
     var sortOrder = [KeyPathComparator(\AppCheckResult.statusRank), KeyPathComparator(\AppCheckResult.app.name)]
 
     init() {
@@ -107,178 +75,33 @@ final class AppModel {
         agent = BackgroundAgent(model: self)
     }
 
-    // MARK: Background agent
+    // MARK: Derived lists
 
-    enum CheckReason { case launch, schedule }
-
-    /// Updates for the menu bar: real updates first, then guesses, and apps
-    /// installed since the last check you started.
-    var menuBarUpdates: [AppCheckResult] {
-        results.filter { $0.status.isActionable || installStates[$0.id] != nil }
-            .sorted { ($0.statusRank, $0.app.name) < ($1.statusRank, $1.app.name) }
-    }
-
-    /// App updates (not guesses) waiting, for the menu bar badge.
-    var pendingCount: Int { results.filter { $0.status == .updateAvailable }.count }
-
-    /// Starts scheduled checks, the folder watcher and the first check.
-    func startAgentIfNeeded() {
-        agent.start()
-    }
-
-    /// A check started by the agent: refreshes everything, announces new
-    /// updates once (not during quiet hours or while you're using the app),
-    /// and installs what you opted in to.
-    func backgroundCheck(reason: CheckReason) async {
-        guard !isChecking, !isInstalling, !isUpgradingTools else { return }
-        if reason == .launch, run != nil { return }
-        await check(keepFinished: true)
-        settings.lastBackgroundCheck = Date()
-        if reason == .launch, appManagement == nil { await checkAppManagement() }
-        await refreshMacOSUpdates()
-
-        let fresh = NotificationPlanner.newUpdates(in: results, preferences: preferences, alreadyNotified: settings.notifiedKeys)
-        let freshFormulae = tools.filter {
-            $0.isOutdated && !$0.isPinned && !settings.notifiedKeys.contains(NotificationPlanner.key($0))
-        }
-        if let notice = NotificationPlanner.notice(for: fresh, formulae: freshFormulae) {
-            if NSApp.isActive {
-                // You're looking at the list already.
-                settings.notifiedKeys.formUnion(notice.keys)
-            } else if settings.notificationsEnabled, !settings.isQuietNow {
-                agent.post(notice)
-                settings.notifiedKeys.formUnion(notice.keys)
-            }
-            // During quiet hours nothing is marked, so the next check announces it.
-        }
-
-        let automatic = AutoInstallPolicy.plans(for: results, planner: UpdatePlanner(installedCasks: installedCasks), preferences: preferences)
-        if !automatic.isEmpty { install(automatic) }
-        if settings.autoUpgradeFormulae, !upgradableTools.isEmpty { upgradeTools(upgradableTools) }
-    }
-
-    /// Re-checks only the app bundles FSEvents reported as changed.
-    func rescan(_ paths: Set<String>) async {
-        guard var current = run, !isChecking, !isInstalling else { return }
-        let prefs = preferences
-        let (partial, inventory) = await Task.detached(priority: .utility) { () -> (CheckRun?, Inventory) in
-            let inventory = InventoryScanner().scan()
-            let changed = inventory.apps.filter { paths.contains($0.path) }
-            guard !changed.isEmpty else { return (nil, inventory) }
-            let run = await UpdateChecker.standard(preferences: prefs)
-                .check(Inventory(apps: changed, installedCaskTokens: inventory.installedCaskTokens))
-            return (run, inventory)
-        }.value
-        let present = Set(inventory.apps.map(\.path))
-        current.results.removeAll { paths.contains($0.app.path) || !present.contains($0.app.path) }
-        current.results += partial?.results ?? []
-        run = current
-        installedCasks = inventory.installedCaskTokens
-    }
-
-    func refreshMacOSUpdates() async {
-        do {
-            macOSUpdates = try await MacOSUpdate.fetch()
-        } catch {
-            Log.background.error("softwareupdate --list failed: \(error.localizedDescription)")
-        }
-    }
-
-    // MARK: Windows and the Dock
-
-    func showMainWindow() {
-        NSApp.setActivationPolicy(.regular)
-        openMainWindowAction?()
-        NSApp.activate(ignoringOtherApps: true)
-    }
-
-    func mainWindowOpened() {
-        NSApp.setActivationPolicy(.regular)
-    }
-
-    /// With the menu bar item shown, the app keeps running in the menu bar.
-    func mainWindowClosed() {
-        if settings.showInMenuBar, settings.hideDockIconWhenClosed {
-            NSApp.setActivationPolicy(.accessory)
-        }
-    }
-
-    func setMuted(_ muted: Bool, for app: InstalledApp) {
-        update(app, recheck: false) { $0.muted = muted }
-    }
-
-    func setAutoInstall(_ on: Bool, for app: InstalledApp) {
-        update(app, recheck: false) { $0.autoInstall = on }
-    }
-
-    /// Apps you've set to install automatically.
-    var autoInstallApps: [InstalledApp] {
-        results.map(\.app).filter { preferences[$0].autoInstall }
-    }
-
-    /// Asks whether to open an installer package signed by someone other
-    /// than the app's developer (remembered answers skip the question).
-    func askSigner(_ mismatch: SignerMismatch) async -> SignerDecision {
-        if preferences[mismatch.app].trustedPackageSigners.contains(mismatch.signerTeam) { return .allowAlways }
-        let decision = await withCheckedContinuation { (reply: CheckedContinuation<SignerDecision, Never>) in
-            signerQuestion = SignerQuestion(mismatch: mismatch, reply: reply)
-        }
-        if decision == .allowAlways {
-            update(mismatch.app, recheck: false) { $0.trustedPackageSigners.insert(mismatch.signerTeam) }
-        }
-        return decision
-    }
-
-    func answerSigner(_ decision: SignerDecision) {
-        guard let question = signerQuestion else { return }
-        signerQuestion = nil
-        question.reply.resume(returning: decision)
-    }
-
-    func forgetSigner(_ team: String, for app: InstalledApp) {
-        update(app, recheck: false) { $0.trustedPackageSigners.remove(team) }
-    }
-
+    var results: [AppCheckResult] { run?.results ?? [] }
     var lastChecked: Date? { run?.checkedAt }
     var issues: [SourceIssue] { run?.issues ?? [] }
-    private var results: [AppCheckResult] { run?.results ?? [] }
+    var installStates: [String: InstallState] { installs.states }
+    var toolStates: [String: InstallState] { toolJobs.states }
+    var counts: ResultList.Counts { ResultList.Counts(results: results, tools: tools) }
 
-    var updateCount: Int { results.filter { $0.status.isActionable }.count }
-    var reviewCount: Int { results.filter(\.needsReview).count }
-    var unsupportedCount: Int { results.filter { $0.status == .unsupported || $0.status == .unknown }.count }
-    var ignoredCount: Int { run?.count(.ignored) ?? 0 }
-    var outdatedToolCount: Int { tools.filter(\.isOutdated).count }
+    /// Apps with an install result to show stay in Updates.
+    private var keeping: Set<String> { Set(installs.states.keys) }
 
     /// Rows for the selected sidebar section, search applied.
     var visibleResults: [AppCheckResult] {
-        let inSection: [AppCheckResult] = switch section {
-        // Apps updated (or failed) since the last check you started stay in
-        // the list, so their result can be read.
-        case .updates: results.filter { $0.status.isActionable || installStates[$0.id] != nil }
-        case .review: results.filter(\.needsReview)
-        case .all: results
-        case .unsupported: results.filter { $0.status == .unsupported || $0.status == .unknown }
-        case .ignored: results.filter { $0.status == .ignored }
-        case .tools, .history: []
-        }
-        let query = searchText.trimmingCharacters(in: .whitespaces)
-        let searched = query.isEmpty ? inSection : inSection.filter {
-            $0.app.name.localizedCaseInsensitiveContains(query)
-                || ($0.app.bundleIdentifier ?? "").localizedCaseInsensitiveContains(query)
-        }
-        return searched.sorted(using: sortOrder)
+        ResultList.results(results, in: section, search: searchText, keeping: keeping).sorted(using: sortOrder)
     }
 
-    var visibleTools: [CLIToolResult] {
-        let query = searchText.trimmingCharacters(in: .whitespaces)
-        let list = query.isEmpty ? tools : tools.filter { $0.name.localizedCaseInsensitiveContains(query) }
-        // Outdated first, then by name.
-        return list.sorted { ($0.isOutdated ? 0 : 1, $0.name) < ($1.isOutdated ? 0 : 1, $1.name) }
-    }
+    var visibleTools: [CLIToolResult] { ResultList.tools(tools, search: searchText) }
+    var menuBarUpdates: [AppCheckResult] { ResultList.menuBar(results, keeping: keeping) }
 
     var selectedResult: AppCheckResult? {
         guard let selection else { return nil }
         return results.first { $0.id == selection }
+    }
+
+    var selectedHistoryEntry: HistoryEntry? {
+        history.entries.first { $0.id == historySelection }
     }
 
     func preference(for app: InstalledApp) -> AppPreference { preferences[app] }
@@ -289,149 +112,15 @@ final class AppModel {
         startAgentIfNeeded()
     }
 
-    // MARK: Uninstalling
-
-    struct UninstallRequest: Identifiable {
-        let id = UUID()
-        let plan: UninstallPlan
-    }
-
-    private(set) var uninstallRequest: UninstallRequest?
-    private(set) var isPreparingUninstall = false
-
-    /// Works out what uninstalling would remove, then asks (UninstallSheet).
-    func prepareUninstall(_ result: AppCheckResult) {
-        guard !result.app.isAppleSystemApp, !isPreparingUninstall else { return }
-        isPreparingUninstall = true
-        let casks = installedCasks
-        let cask = UninstallPlan.cask(for: result, installedCasks: casks)
-        let uninstaller = Uninstaller(engine: engine)
-        Task {
-            let plan = await uninstaller.plan(for: result.app, cask: cask, installedCasks: casks)
-            uninstallRequest = UninstallRequest(plan: plan)
-            isPreparingUninstall = false
-        }
-    }
-
-    func cancelUninstall() {
-        uninstallRequest = nil
-    }
-
-    func uninstall(_ plan: UninstallPlan, removing leftovers: [Leftover]) {
-        uninstallRequest = nil
-        let id = plan.app.id
-        installStates[id] = .running(.removing)
-        let uninstaller = Uninstaller(engine: engine)
-        Task {
-            do {
-                let outcome = try await uninstaller.uninstall(plan, removing: leftovers)
-                run?.results.removeAll { $0.app.path == plan.app.path }
-                installStates[id] = nil
-                if selection == id { selection = nil }
-                alertMessage = outcome.message
-            } catch {
-                installStates[id] = .failed(error.localizedDescription)
-            }
-            history = UpdateHistory.load()
-        }
-    }
-
-    /// `brew uninstall --formula`; Homebrew refuses if others depend on it.
-    func uninstallTool(_ tool: CLIToolResult) {
-        toolStates[tool.name] = .running(.removing)
-        Task {
-            do {
-                try await Homebrew().uninstall(formula: tool.name)
-                toolStates[tool.name] = nil
-                tools.removeAll { $0.name == tool.name }
-            } catch {
-                toolStates[tool.name] = .failed(error.localizedDescription)
-            }
-        }
-    }
-
-    // MARK: Homebrew formulae
-
-    /// Per-formula upgrade progress, keyed by formula name.
-    private(set) var toolStates: [String: InstallState] = [:]
-    private(set) var isUpgradingTools = false
-
-    var upgradableTools: [CLIToolResult] {
-        tools.filter { $0.isOutdated && !$0.isPinned && toolStates[$0.name]?.isPending != true }
-    }
-
-    /// Upgrades formulae one at a time so each row shows its own result.
-    func upgradeTools(_ list: [CLIToolResult]) {
-        let queue = list.filter { toolStates[$0.name]?.isPending != true }
-        guard !queue.isEmpty else { return }
-        for tool in queue { toolStates[tool.name] = .queued }
-        Task {
-            isUpgradingTools = true
-            let homebrew = Homebrew()
-            for tool in queue {
-                toolStates[tool.name] = .running(.runningHomebrew)
-                do {
-                    try await homebrew.upgrade(formulae: [tool.name])
-                    toolStates[tool.name] = .done("Upgraded to \(tool.latestVersion) with Homebrew.")
-                    UpdateHistory.append(.formulaUpgrade(tool))
-                } catch {
-                    toolStates[tool.name] = .failed(error.localizedDescription)
-                }
-            }
-            self.history = UpdateHistory.load()
-            if let list = try? await homebrew.installedFormulae() { tools = list }
-            isUpgradingTools = false
-        }
-    }
-
-    // MARK: App Management permission
-
-    /// Tests the permission (macOS shows its prompt the first time).
-    @discardableResult
-    func checkAppManagement() async -> AppManagementPermission.Status {
-        let apps = results.map(\.app)
-        let status = await Task.detached(priority: .utility) { AppManagementPermission.probe(apps: apps) }.value
-        appManagement = status
-        return status
-    }
-
-    func openAppManagementSettings() {
-        if !AppManagementPermission.openSettings() {
-            alertMessage = "Open System Settings › Privacy & Security › App Management and turn on Mac Update Manager."
-        }
-    }
-
-    /// Whether any queued plan replaces an app bundle itself (downloads),
-    /// as opposed to Homebrew, the App Store or Installer doing it.
-    func needsAppManagement(_ plans: [UpdatePlan]) -> Bool {
-        plans.contains { plan in
-            switch plan.method {
-            case .download, .githubRelease: true
-            default: false
-            }
-        }
-    }
-
-    // MARK: Opening apps
-
-    func launch(_ app: InstalledApp) {
-        let url = URL(fileURLWithPath: app.path)
-        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
-            if let error {
-                Task { @MainActor in self.alertMessage = "Could not open \(app.name): \(error.localizedDescription)" }
-            }
-        }
-    }
-
-    /// `keepFinished` leaves finished installs' results on screen (the
-    /// check that follows an install); a check you start clears them.
+    /// `keepFinished` leaves finished jobs' results on screen (the check that
+    /// follows an install); a check you start clears them.
     func check(keepFinished: Bool = false) async {
         guard !isChecking else { return }
         isChecking = true
         defer { isChecking = false }
         if !keepFinished {
-            installStates = installStates.filter { $0.value.isPending }
-            toolStates = toolStates.filter { $0.value.isPending }
+            installs.clearFinished()
+            toolJobs.clearFinished()
         }
 
         let prefs = preferences
@@ -462,79 +151,19 @@ final class AppModel {
         }
     }
 
-    // MARK: Installing
-
-    func plan(for result: AppCheckResult) -> UpdatePlan? {
-        UpdatePlanner(installedCasks: installedCasks).plan(result)
-    }
-
-    /// Updates that can be installed now: automatic, not already queued.
-    var installablePlans: [UpdatePlan] {
-        results.compactMap(plan(for:)).filter { plan in
-            plan.method.isAutomatic && installStates[plan.id]?.isPending != true
-        }
-    }
-
-    /// Queues updates; they install one at a time.
-    func install(_ plans: [UpdatePlan]) {
-        for plan in plans where installStates[plan.id]?.isPending != true {
-            installStates[plan.id] = .queued
-            queue.append(plan)
-        }
-        guard !isInstalling, !queue.isEmpty else { return }
-        Task { await drainQueue() }
-    }
-
-    func cancelQueued() {
-        for plan in queue { installStates[plan.id] = nil }
-        queue.removeAll()
-    }
-
-    private func drainQueue() async {
-        isInstalling = true
-        var installedAny = false
-        while !queue.isEmpty {
-            let plan = queue.removeFirst()
-            let id = plan.id
-            installStates[id] = .running(.preparing)
-            do {
-                let outcome = try await engine.install(plan) { stage in
-                    Task { @MainActor [weak self] in
-                        guard let self, case .running = self.installStates[id] else { return }
-                        self.installStates[id] = .running(stage)
-                    }
-                }
-                installStates[id] = outcome.handedOff ? .handedOff(outcome.message) : .done(outcome.message)
-                installedAny = true
-            } catch {
-                installStates[id] = .failed(error.localizedDescription)
-            }
-            history = UpdateHistory.load()
-        }
-        isInstalling = false
-        if installedAny { await check(keepFinished: true) }
-    }
-
-    func restore(_ entry: HistoryEntry) async {
-        do {
-            alertMessage = try await engine.restore(entry)
-        } catch {
-            alertMessage = "Could not restore \(entry.appName): \(error.localizedDescription)"
-        }
-        history = UpdateHistory.load()
-        await check()
+    /// Replaces the run after a partial re-check (AppModel+Background) or an
+    /// uninstall.
+    func replaceRun(_ new: CheckRun, installedCasks casks: Set<String>? = nil) {
+        run = new
+        if let casks { installedCasks = casks }
     }
 
     func reloadHistory() { history = UpdateHistory.load() }
 
     // MARK: Per-app decisions
 
-    /// Changes one app's preferences, saves them, and updates the list.
-    /// Decisions that only reweigh what is already known (ignore, confirm,
-    /// reject) apply at once; ones that change where to look (channels,
-    /// mappings) run a new check.
     /// Saves preferences; a failure shows under the list and is logged.
-    private func savePreferences() {
+    func savePreferences() {
         do {
             try preferences.save()
             preferencesError = nil
@@ -544,7 +173,11 @@ final class AppModel {
         }
     }
 
-    private func update(_ app: InstalledApp, recheck: Bool, _ change: (inout AppPreference) -> Void) {
+    /// Changes one app's preferences, saves them, and updates the list.
+    /// Decisions that only reweigh what is already known (ignore, confirm,
+    /// reject) apply at once; ones that change where to look (channels,
+    /// mappings) run a new check.
+    func update(_ app: InstalledApp, recheck: Bool, _ change: (inout AppPreference) -> Void) {
         var pref = preferences[app]
         change(&pref)
         preferences[app] = pref
@@ -596,51 +229,6 @@ final class AppModel {
         update(app, recheck: false) { $0.skippedVersions.removeAll { $0.matches(version) } }
     }
 
-    // MARK: GitHub token
-
-    /// Whether a token is saved in the Keychain (environment tokens aside).
-    private(set) var hasGitHubToken = GitHubToken.keychainToken() != nil
-    private(set) var gitHubTokenMessage: String?
-    private(set) var isVerifyingGitHubToken = false
-
-    /// Checks the token with GitHub, then keeps it in the Keychain.
-    func saveGitHubToken(_ token: String) async {
-        let token = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !token.isEmpty else { return }
-        isVerifyingGitHubToken = true
-        defer { isVerifyingGitHubToken = false }
-        do {
-            let status = try await GitHubToken.verify(token)
-            try GitHubToken.save(token)
-            hasGitHubToken = true
-            gitHubTokenMessage = Self.describe(status, prefix: "Saved.")
-        } catch {
-            gitHubTokenMessage = error.localizedDescription
-        }
-    }
-
-    func testGitHubToken() async {
-        guard let token = GitHubToken.current() else { return }
-        isVerifyingGitHubToken = true
-        defer { isVerifyingGitHubToken = false }
-        do {
-            gitHubTokenMessage = Self.describe(try await GitHubToken.verify(token), prefix: "Working.")
-        } catch {
-            gitHubTokenMessage = error.localizedDescription
-        }
-    }
-
-    func removeGitHubToken() {
-        GitHubToken.delete()
-        hasGitHubToken = false
-        gitHubTokenMessage = "Removed. GitHub is checked without a token again."
-    }
-
-    private static func describe(_ status: GitHubToken.Status, prefix: String) -> String {
-        let who = status.login.map { " Signed in as \($0)." } ?? ""
-        return "\(prefix)\(who) \(status.remaining.formatted()) of \(status.limit.formatted()) API requests left this hour."
-    }
-
     func confirm(_ candidate: VersionCandidate, for app: InstalledApp) {
         update(app, recheck: false) {
             $0.confirmedMatches.insert(candidate.matchKey)
@@ -665,6 +253,19 @@ final class AppModel {
         }
     }
 
+    func setMuted(_ muted: Bool, for app: InstalledApp) {
+        update(app, recheck: false) { $0.muted = muted }
+    }
+
+    func setAutoInstall(_ on: Bool, for app: InstalledApp) {
+        update(app, recheck: false) { $0.autoInstall = on }
+    }
+
+    /// Apps you've set to install automatically.
+    var autoInstallApps: [InstalledApp] {
+        results.map(\.app).filter { preferences[$0].autoInstall }
+    }
+
     func setMappings(github: String, tagPrefix: String, cask: String, for app: InstalledApp) {
         func clean(_ s: String) -> String? {
             let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -682,12 +283,34 @@ final class AppModel {
         if let url = URL(string: input), let found = RepositoryHint.parse(url) { return found.repository }
         return input.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     }
+
+    // MARK: Opening apps
+
+    func launch(_ app: InstalledApp) {
+        let url = URL(fileURLWithPath: app.path)
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            if let error {
+                Task { @MainActor in self.alertMessage = "Could not open \(app.name): \(error.localizedDescription)" }
+            }
+        }
+    }
+}
+
+extension LibrarySection {
+    var symbol: String {
+        switch self {
+        case .updates: "arrow.down.circle"
+        case .review: "checkmark.seal"
+        case .all: "square.grid.2x2"
+        case .unsupported: "questionmark.circle"
+        case .ignored: "eye.slash"
+        case .history: "clock.arrow.circlepath"
+        case .tools: "terminal"
+        }
+    }
 }
 
 extension UpdateStatus {
-    /// Shown in the Updates list.
-    var isActionable: Bool { self == .updateAvailable || self == .possiblyNewer }
-
     var symbol: String {
         switch self {
         case .updateAvailable: "arrow.down.circle.fill"
@@ -699,24 +322,4 @@ extension UpdateStatus {
         case .ignored: "eye.slash"
         }
     }
-}
-
-extension AppCheckResult {
-    /// Sort key: updates first.
-    var statusRank: Int {
-        switch status {
-        case .updateAvailable: 0
-        case .possiblyNewer: 1
-        case .unknown: 2
-        case .unsupported: 3
-        case .upToDate: 4
-        case .system: 5
-        case .ignored: 6
-        }
-    }
-
-    var installedText: String { app.displayVersion ?? "—" }
-    var availableText: String { best?.version ?? "—" }
-    var sourceText: String { best?.source.displayName ?? "—" }
-    var confidenceRank: Int { best == nil ? -1 : confidence.rawValue }
 }

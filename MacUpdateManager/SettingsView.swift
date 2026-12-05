@@ -143,25 +143,25 @@ private struct GitHubSettings: View {
     var body: some View {
         Form {
             Section {
-                if model.hasGitHubToken {
+                if model.github.hasToken {
                     LabeledContent("Token") { Text("Saved in your Keychain") }
                     HStack {
-                        Button("Test") { Task { await model.testGitHubToken() } }
-                        Button("Remove", role: .destructive) { model.removeGitHubToken() }
+                        Button("Test") { Task { await model.github.test() } }
+                        Button("Remove", role: .destructive) { model.github.remove() }
                     }
                 } else {
                     SecureField("Personal access token", text: $token)
                     Button("Check and Save") {
                         Task {
-                            await model.saveGitHubToken(token)
-                            if model.hasGitHubToken { token = "" }
+                            await model.github.save(token)
+                            if model.github.hasToken { token = "" }
                         }
                     }
-                    .disabled(token.trimmingCharacters(in: .whitespaces).isEmpty || model.isVerifyingGitHubToken)
+                    .disabled(token.trimmingCharacters(in: .whitespaces).isEmpty || model.github.isVerifying)
                 }
-                if model.isVerifyingGitHubToken {
+                if model.github.isVerifying {
                     ProgressView().controlSize(.small)
-                } else if let message = model.gitHubTokenMessage {
+                } else if let message = model.github.message {
                     Text(message).font(.callout).foregroundStyle(.secondary)
                 }
             } header: {

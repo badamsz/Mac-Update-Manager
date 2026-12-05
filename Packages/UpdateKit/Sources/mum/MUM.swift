@@ -70,10 +70,10 @@ struct Check: AsyncParsableCommand {
         let inventory = try loadInventory(file: inventory, scan: scan)
         let run = await checkAndPrune(inventory)
         if json { return printJSON(run) }
-        let order: [UpdateStatus] = [.updateAvailable, .possiblyNewer, .unknown, .unsupported, .upToDate, .system, .ignored]
+        let order = UpdateStatus.allCases.sorted { $0.rank < $1.rank }
         let shown = run.results
             .filter { all || [.updateAvailable, .possiblyNewer, .unknown].contains($0.status) }
-            .sorted { (order.firstIndex(of: $0.status)!, $0.app.name) < (order.firstIndex(of: $1.status)!, $1.app.name) }
+            .sorted { ($0.statusRank, $0.app.name) < ($1.statusRank, $1.app.name) }
         var rows = [["App", "Installed", "Available", "Source", "Confidence", "Status"]]
         for r in shown {
             rows.append([

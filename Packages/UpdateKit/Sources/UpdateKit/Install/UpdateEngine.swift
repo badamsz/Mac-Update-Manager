@@ -3,20 +3,6 @@ import AppKit
 import Foundation
 import Security
 
-/// Where an install has got to, for progress display.
-public enum InstallStage: String, Sendable, Equatable {
-    case preparing = "Preparing"
-    case downloading = "Downloading"
-    case verifying = "Verifying"
-    case extracting = "Unpacking"
-    case waitingToQuit = "Waiting for the app to quit"
-    case replacing = "Installing"
-    case runningHomebrew = "Running Homebrew"
-    case adopting = "Adopting into Homebrew"
-    case removing = "Removing"
-    case done = "Done"
-}
-
 public struct InstallOutcome: Sendable {
     public var entry: HistoryEntry
     /// One line for the user: what happened.

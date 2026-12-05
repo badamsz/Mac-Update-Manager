@@ -8,7 +8,7 @@ struct MenuBarLabel: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        let count = model.pendingCount
+        let count = model.counts.pending
         HStack(spacing: 3) {
             Image(systemName: count > 0 ? "arrow.down.circle.fill" : "arrow.down.circle")
             if count > 0 { Text("\(count)").monospacedDigit() }

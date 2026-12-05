@@ -16,15 +16,15 @@ struct ContentView: View {
         NavigationSplitView {
             List(selection: $model.section) {
                 Section("Apps") {
-                    sidebarRow(.updates, badge: model.updateCount)
-                    sidebarRow(.review, badge: model.reviewCount)
+                    sidebarRow(.updates, badge: model.counts.updates)
+                    sidebarRow(.review, badge: model.counts.review)
                     sidebarRow(.all, badge: 0)
-                    sidebarRow(.unsupported, badge: model.unsupportedCount)
-                    sidebarRow(.ignored, badge: model.ignoredCount)
+                    sidebarRow(.unsupported, badge: model.counts.unsupported)
+                    sidebarRow(.ignored, badge: model.counts.ignored)
                     sidebarRow(.history, badge: 0)
                 }
                 Section("Homebrew") {
-                    sidebarRow(.tools, badge: model.outdatedToolCount)
+                    sidebarRow(.tools, badge: model.counts.outdatedTools)
                 }
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210)

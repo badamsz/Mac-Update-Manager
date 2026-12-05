@@ -16,6 +16,7 @@ Packages/UpdateKit/          Swift package: everything that isn't UI
     Resolution/              Resolver (picks the answer), UpdateChecker (runs a check)
     Install/                 planner, verification, install engine, history, permissions
     Background/              notification, quiet-hours and auto-install policy
+    Uninstall/               LeftoverFinder, Uninstaller
   Sources/mum/               the `mum` command-line tool
   Tests/UpdateKitTests/      XCTest, with real-world fixtures in Fixtures/
 Config/                      xcconfig files, winget-go.ref (helper commit)
@@ -106,6 +107,14 @@ AppCheckResult ──► UpdatePlanner ──► UpdatePlan ──► UpdateEngi
 
 **`UpdateHistory`** (`history.json`, newest first, 200 entries) records each install: versions, method, notes, trashed path, previous path, adopted cask. **Restore** moves the trashed bundle back (administrator prompt if needed), trashes the newer one, and moves the adopted cask's Caskroom record to the Trash so Homebrew stops claiming it — `brew uninstall` would delete the restored app.
 
+### Uninstalling
+
+`Uninstaller.plan` works out what removing an app involves: the installed Homebrew cask that owns it (`UninstallPlan.cask`, from the check's candidates or the catalog), the package receipt (`pkgutil --file-info`), and leftovers from `LeftoverFinder` — items in `~/Library` (Application Support, Caches, Preferences, Containers, Saved Application State, HTTPStorages, WebKit, Logs, Cookies, Application Scripts, LaunchAgents) named after the bundle ID (`id` or `id.*`), a few folders named after the app, and the cask's `zap`/`uninstall` paths (only under the home folder; a glob only in the last component). Shared group containers are only included when the cask names them, Apple apps never.
+
+`Uninstaller.uninstall` asks the app to quit, then runs `brew uninstall --cask` for Homebrew-owned apps or moves the bundle to the Trash (administrator prompt if needed), moves the chosen leftovers to the Trash, and records a History entry (`isUninstall`, `toVersion` "Uninstalled"). Restore puts a trashed bundle back; Homebrew-deleted apps can't be restored. Formulae are removed with `brew uninstall --formula` (Homebrew refuses when others depend on them).
+
+**Homebrew environment.** Read-only brew calls set `HOMEBREW_NO_AUTO_UPDATE` (`quietBrew`); commands that change things — upgrade, reinstall, adopt, uninstall — use `changingBrew`, which lets Homebrew refresh its catalogue first so it agrees with the versions found (a stale local catalogue made `--adopt` fail). `HomebrewFormulae.summarize` reduces brew's output to its `Error:` lines.
+
 ## 6. Permissions
 
 - **App Management** (macOS 13+) is required to replace other developers' apps. There is no API to request or read it, so `AppManagementPermission.probe` creates and deletes an empty file inside an installed app from another developer that the user owns; `EPERM` means denied, and the attempt makes macOS show its prompt. The app probes after the first check, before Update All when the batch replaces bundles, and from the menu; `mum permissions` probes for the terminal.
@@ -137,7 +146,7 @@ The app is also a menu-bar agent; there is no separate daemon.
 
 ## 10. The `mum` command
 
-`Sources/mum/main.swift`: `scan`, `check [--all] [--json] [--inventory FILE]`, `update APP…|--all [--dry-run] [--yes] [--json] [--results FILE]` (alias `upgrade`), `history`, `restore N`, `ignore APP [--for 7d] [--version V]`, `unignore APP [--version V]`, `brew`, `brew upgrade FORMULA…|--all`, `macos`, `github-token [status|set|remove]`, `permissions`. It's built as the `mum` target, embedded at `Contents/Helpers/mum`, and linked into `/usr/local/bin` from the app menu.
+`Sources/mum/main.swift`: `scan`, `check [--all] [--json] [--inventory FILE]`, `update APP…|--all [--dry-run] [--yes] [--json] [--results FILE]` (alias `upgrade`), `history`, `restore N`, `uninstall APP [--zap] [--dry-run] [--yes]`, `ignore APP [--for 7d] [--version V]`, `unignore APP [--version V]`, `brew`, `brew upgrade FORMULA…|--all`, `brew uninstall FORMULA…`, `macos`, `github-token [status|set|remove]`, `permissions`. It's built as the `mum` target, embedded at `Contents/Helpers/mum`, and linked into `/usr/local/bin` from the app menu.
 
 ## 11. winget-go helper
 

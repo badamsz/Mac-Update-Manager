@@ -131,6 +131,10 @@ struct ContentView: View {
             }
         }
         .onDisappear { model.mainWindowClosed() }
+        .sheet(item: Binding(get: { model.uninstallRequest }, set: { if $0 == nil { model.cancelUninstall() } })) { request in
+            UninstallSheet(plan: request.plan)
+                .environment(model)
+        }
         .alert("Installer Signed by Another Developer", isPresented: Binding(
             get: { model.signerQuestion != nil }, set: { if !$0 { model.answerSigner(.deny) } }),
             presenting: model.signerQuestion) { question in
@@ -235,6 +239,9 @@ struct AppsTable: View {
                     if result.status.isActionable, let version = result.availableVersion {
                         Button("Skip \(version)") { model.skip(version, of: result.app, until: nil) }
                     }
+                    if !result.app.isAppleSystemApp {
+                        Button("Uninstall \(result.app.name)\u{2026}") { model.prepareUninstall(result) }
+                    }
                     if model.preference(for: result.app).isIgnored() {
                         Button("Stop Ignoring") { model.stopIgnoring(result.app) }
                     } else {
@@ -280,6 +287,7 @@ struct ToolsTable: View {
     @Environment(AppModel.self) private var model
     @State private var confirmUpgradeAll = false
     @State private var selection = Set<CLIToolResult.ID>()
+    @State private var pendingUninstall: CLIToolResult?
 
     var body: some View {
         let tools = model.visibleTools
@@ -328,8 +336,12 @@ struct ToolsTable: View {
                     model.upgradeTools(picked)
                 }
             }
-            if let tool = model.visibleTools.first(where: { ids.contains($0.id) }), let page = tool.homepage {
-                Button("Open Homepage") { NSWorkspace.shared.open(page) }
+            if let tool = model.visibleTools.first(where: { ids.contains($0.id) }) {
+                if let page = tool.homepage {
+                    Button("Open Homepage") { NSWorkspace.shared.open(page) }
+                }
+                Divider()
+                Button("Uninstall \(tool.name)\u{2026}") { pendingUninstall = tool }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -345,6 +357,14 @@ struct ToolsTable: View {
                 .padding(.vertical, 8)
                 .background(.bar)
             }
+        }
+        .confirmationDialog("Uninstall \(pendingUninstall?.name ?? "")?",
+                            isPresented: Binding(get: { pendingUninstall != nil }, set: { if !$0 { pendingUninstall = nil } }),
+                            presenting: pendingUninstall) { tool in
+            Button("Uninstall", role: .destructive) { model.uninstallTool(tool) }
+            Button("Cancel", role: .cancel) {}
+        } message: { tool in
+            Text("Runs brew uninstall --formula \(tool.name). Homebrew won't remove it if other installed formulae need it.")
         }
         .confirmationDialog("Upgrade \(upgradable.count) formulae with Homebrew?", isPresented: $confirmUpgradeAll) {
             Button("Upgrade \(upgradable.count)") { model.upgradeTools(upgradable) }

@@ -30,6 +30,10 @@ Before anything is replaced, the new app must have a valid code signature from t
 
 History is kept in `~/Library/Application Support/com.badamsz.MacUpdateManager/history.json`.
 
+## Uninstalling
+
+**Uninstall…** (in the inspector, or right-click an app) removes an app. Apps Homebrew installed are removed with `brew uninstall --cask`; others go to the Trash, so **Restore** in History can put them back. Optionally, their settings and data in `~/Library` (found by bundle ID and from the Homebrew cask's list) go to the Trash too — you pick which. Apps an installer package put in place get a warning that helpers it added may remain. Homebrew formulae can be uninstalled from Command-Line Tools. From the command line: `mum uninstall APP [--zap]`, `mum brew uninstall FORMULA`.
+
 ## Ignoring apps and versions
 
 Right-click an app, or use its settings in the inspector, to **ignore** it permanently or for a day, a week or a month — or to **skip** just the version on offer. A skipped version stays hidden (for good or for a while) and the skip is cleared automatically as soon as a newer release comes out. Snoozes end on their own. Ignored apps and skipped versions are listed under **Ignored**, with the reason. From the command line: `mum ignore VLC --for 7d`, `mum ignore VLC --version 3.0.24`, `mum unignore VLC`.
@@ -101,6 +105,7 @@ mum update --all             # install every update it can
 mum history                  # past updates
 mum restore 1                # put back the version before update 1
 mum brew upgrade --all       # upgrade outdated Homebrew formulae (or name them)
+mum uninstall Foo --zap      # remove an app and its settings (to the Trash)
 mum permissions              # is App Management on for this terminal?
 mum macos                    # macOS updates from Software Update (information only)
 ```

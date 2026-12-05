@@ -115,8 +115,14 @@ struct AppDetailView: View {
                 if result.app.hasElectronUpdater { row("Updater", "Electron (electron-updater)") }
             }
             .font(.callout)
-            Button("Reveal in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: result.app.path)])
+            HStack {
+                Button("Reveal in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: result.app.path)])
+                }
+                if !result.app.isAppleSystemApp {
+                    Button("Uninstall\u{2026}", role: .destructive) { model.prepareUninstall(result) }
+                        .disabled(model.isPreparingUninstall || model.installStates[result.id]?.isPending == true)
+                }
             }
             .padding(.top, 4)
         }

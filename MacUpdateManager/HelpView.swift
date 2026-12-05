@@ -32,7 +32,7 @@ struct HelpView: View {
 }
 
 enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
-    case start, menuBar, sources, review, installing, safety, appManagement, history, homebrew, commandLine, files, troubleshooting
+    case start, menuBar, sources, review, installing, uninstalling, safety, appManagement, history, homebrew, commandLine, files, troubleshooting
 
     var id: Self { self }
 
@@ -43,6 +43,7 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
         case .sources: "How Updates Are Found"
         case .review: "Needs Review and Your Choices"
         case .installing: "Installing Updates"
+        case .uninstalling: "Uninstalling Apps"
         case .safety: "Safety Checks"
         case .appManagement: "App Management Permission"
         case .history: "History and Restore"
@@ -60,6 +61,7 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
         case .sources: "magnifyingglass"
         case .review: "checkmark.seal"
         case .installing: "arrow.down.circle"
+        case .uninstalling: "trash"
         case .safety: "lock.shield"
         case .appManagement: "hand.raised"
         case .history: "clock.arrow.circlepath"
@@ -102,6 +104,13 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
             "A running app is asked to quit (never forced) and reopened afterwards. The old version goes to the Trash. An app updated from Homebrew's download is then handed to Homebrew (adopted), so later updates go through `brew`.",
             "**Installer packages** (.pkg) are checked and then opened in Installer for you to finish.",
         ]
+        case .uninstalling: [
+            "Choose **Uninstall…** in an app's inspector, or right-click it. Mac Update Manager asks the app to quit first, never forcing it.",
+            "Apps Homebrew installed are removed with `brew uninstall --cask`. Everything else goes to the Trash, and **Restore** in History puts it back while it's still there.",
+            "Turn on **Also move its settings and data to the Trash** to remove what the app keeps in your Library — preferences, caches, containers and similar, found by its bundle ID and from its Homebrew cask's list. Untick anything you want to keep. These go to the Trash too, so Finder's **Put Back** can return them.",
+            "If an installer package put the app in place, its helpers (background services, extensions) may stay behind; use the vendor's uninstaller if it has one. Apps that are part of macOS can't be uninstalled.",
+            "Homebrew formulae: right-click one in **Command-Line Tools** and choose **Uninstall**. Homebrew won't remove a formula other formulae need.",
+        ]
         case .safety: [
             "Before an app is replaced, the download must match its published checksum or signature (Sparkle Ed25519, SHA-512 or SHA-256) where one exists, and the new app must have a valid code signature from the **same developer (Team ID)** with the **same bundle ID** and a **newer version**.",
             "An installer package signed by a different developer than the installed app is refused unless the download also matched a checksum or signature and Apple notarized it. Then you're shown who signed it and can open it once or always trust that signer for that app. Trusted signers are listed, with **Forget**, in the app's settings.",
@@ -122,7 +131,7 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
         ]
         case .commandLine: [
             "Choose **Mac Update Manager › Install Command-Line Tool…** to add `mum` to /usr/local/bin. It reads the same settings and history as the app.",
-            "`mum check` — apps with updates (`--all` for every app, `--json` for details)\n`mum update APP…` or `mum update --all` — install updates (`--dry-run` shows the plan, `--yes` skips the question)\n`mum history` and `mum restore N`\n`mum brew` — outdated formulae; `mum brew upgrade FORMULA…` or `--all`\n`mum ignore APP --for 7d` or `--version V`, `mum unignore APP` — ignore an app or skip a version\n`mum github-token set` — save a GitHub token\n`mum permissions` — test App Management for your terminal\n`mum macos` — macOS updates from Software Update\n`mum scan` — the app inventory",
+            "`mum check` — apps with updates (`--all` for every app, `--json` for details)\n`mum update APP…` or `mum update --all` — install updates (`--dry-run` shows the plan, `--yes` skips the question)\n`mum history` and `mum restore N`\n`mum uninstall APP` (`--zap` for its settings and data), `mum brew uninstall FORMULA`\n`mum brew` — outdated formulae; `mum brew upgrade FORMULA…` or `--all`\n`mum ignore APP --for 7d` or `--version V`, `mum unignore APP` — ignore an app or skip a version\n`mum github-token set` — save a GitHub token\n`mum permissions` — test App Management for your terminal\n`mum macos` — macOS updates from Software Update\n`mum scan` — the app inventory",
         ]
         case .files: [
             "Per-app settings: `~/Library/Application Support/com.badamsz.MacUpdateManager/preferences.json`\nHistory: `…/com.badamsz.MacUpdateManager/history.json`\nCaches and downloads: `~/Library/Caches/com.badamsz.MacUpdateManager`",

@@ -22,6 +22,10 @@ public struct HistoryEntry: Codable, Sendable, Hashable, Identifiable {
     /// The Homebrew cask this update adopted the app into; Restore removes
     /// that record again so Homebrew doesn't claim the older version.
     public var adoptedCask: String?
+    /// An uninstall rather than an update; Restore puts the app back.
+    public var isUninstall: Bool?
+
+    public static let uninstalled = "Uninstalled"
 
     public init(id: UUID = UUID(), date: Date = Date(), appName: String, bundleIdentifier: String?, appPath: String,
                 fromVersion: String, toVersion: String, method: String, trashedPath: String? = nil,

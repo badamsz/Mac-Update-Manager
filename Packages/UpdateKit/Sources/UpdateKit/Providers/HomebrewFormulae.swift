@@ -45,8 +45,20 @@ public struct HomebrewFormulae: Sendable {
     public func upgrade(_ names: [String], timeout: TimeInterval = 3600) async throws -> String {
         guard let brewPath else { throw Failure.brewMissing }
         guard !names.isEmpty, names.allSatisfy(Self.isValidName) else { throw Failure.brewFailed(2, "invalid formula name") }
-        let data = try await Self.run(brewPath, ["upgrade", "--formula"] + names, environment: Self.quietBrew, timeout: timeout)
+        let data = try await Self.run(brewPath, ["upgrade", "--formula"] + names, environment: Self.changingBrew, timeout: timeout)
         return String(decoding: data, as: UTF8.self)
+    }
+
+    /// `brew uninstall --formula <name>`. Homebrew refuses when other
+    /// installed formulae depend on it, and says which.
+    public func uninstall(_ name: String) async throws {
+        guard let brewPath else { throw Failure.brewMissing }
+        guard Self.isValidName(name) else { throw Failure.brewFailed(2, "invalid formula name") }
+        do {
+            _ = try await Self.run(brewPath, ["uninstall", "--formula", name], environment: Self.changingBrew, timeout: 600)
+        } catch let Failure.brewFailed(code, message) {
+            throw Failure.brewFailed(code, Self.summarize(message))
+        }
     }
 
     public static func parse(_ data: Data) throws -> [CLIToolResult] {
@@ -83,6 +95,23 @@ public struct HomebrewFormulae: Sendable {
     }
 
     /// For read-only brew calls: no auto-update, no analytics.
+    /// For brew commands that change things (upgrade, reinstall, adopt,
+    /// uninstall): Homebrew may refresh its catalogue first, as it does in
+    /// Terminal, so it agrees with the versions we found.
+    public static let changingBrew = ["HOMEBREW_NO_ANALYTICS": "1", "HOMEBREW_NO_ENV_HINTS": "1"]
+
+    /// The useful part of brew's error output: its "Error:" lines, without
+    /// the "you have disabled automatic updates" boilerplate.
+    public static func summarize(_ message: String) -> String {
+        let lines = message.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let errors = lines.filter { $0.hasPrefix("Error:") }
+            .map { $0.dropFirst("Error:".count).trimmingCharacters(in: .whitespaces) }
+        let useful = (errors.isEmpty ? Array(lines.suffix(3)) : errors).filter {
+            !$0.contains("disabled automatic updates") && !$0.contains("Do not report this issue") && !$0.hasPrefix("/opt/homebrew/Library")
+        }
+        return useful.isEmpty ? (lines.last ?? message) : useful.joined(separator: " ")
+    }
+
     public static let quietBrew = ["HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ANALYTICS": "1", "HOMEBREW_NO_ENV_HINTS": "1"]
 
     /// Runs a helper tool and returns its standard output. Fails on a

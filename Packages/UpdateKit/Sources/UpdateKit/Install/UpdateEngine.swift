@@ -13,6 +13,7 @@ public enum InstallStage: String, Sendable, Equatable {
     case replacing = "Installing"
     case runningHomebrew = "Running Homebrew"
     case adopting = "Adopting into Homebrew"
+    case removing = "Removing"
     case done = "Done"
 }
 
@@ -156,7 +157,7 @@ public struct UpdateEngine: Sendable {
 
     private func brewUpgrade(_ plan: UpdatePlan, token: String) async throws -> InstallOutcome {
         guard let brewPath else { throw InstallError.needsManual("Homebrew is not installed.") }
-        let env = ["HOMEBREW_NO_ANALYTICS": "1", "HOMEBREW_NO_ENV_HINTS": "1"]
+        let env = HomebrewFormulae.changingBrew
         func brew(_ verb: String) async throws {
             do {
                 _ = try await run(brewPath, [verb, "--cask", token], environment: env, timeout: 1800)
@@ -258,7 +259,7 @@ public struct UpdateEngine: Sendable {
         if let token = plan.adoptCask, let brewPath {
             progress(.adopting)
             do {
-                _ = try await run(brewPath, ["install", "--cask", "--adopt", token], environment: HomebrewFormulae.quietBrew, timeout: 600)
+                _ = try await run(brewPath, ["install", "--cask", "--adopt", token], environment: HomebrewFormulae.changingBrew, timeout: 900)
                 adopted = token
                 notes.append("Adopted into Homebrew as \(token).")
             } catch {
@@ -395,7 +396,7 @@ public struct UpdateEngine: Sendable {
     }
 
     /// Asks the app to quit (never forces it). Returns whether it was running.
-    private func quit(_ app: InstalledApp) async throws -> Bool {
+    func quit(_ app: InstalledApp) async throws -> Bool {
         let path = URL(fileURLWithPath: app.path).standardizedFileURL.path
         let running = await MainActor.run {
             NSWorkspace.shared.runningApplications.filter { $0.bundleURL?.standardizedFileURL.path == path }
@@ -536,7 +537,9 @@ public struct UpdateEngine: Sendable {
             history.entries[i].restored = true
             try? history.save(to: historyURL)
         }
-        var message = "Restored \(entry.appName) \(entry.fromVersion). Version \(entry.toVersion) is in the Trash."
+        var message = entry.isUninstall == true
+            ? "Put \(entry.appName) \(entry.fromVersion) back in place."
+            : "Restored \(entry.appName) \(entry.fromVersion). Version \(entry.toVersion) is in the Trash."
         if let token = entry.adoptedCask {
             message += " " + (await forgetCask(token))
         }
@@ -565,12 +568,12 @@ public struct UpdateEngine: Sendable {
     // MARK: Helpers
 
     @discardableResult
-    private func run(_ tool: String, _ arguments: [String], environment: [String: String] = [:], timeout: TimeInterval = 600, input: Data? = nil) async throws -> Data {
+    func run(_ tool: String, _ arguments: [String], environment: [String: String] = [:], timeout: TimeInterval = 600, input: Data? = nil) async throws -> Data {
         do {
             return try await HomebrewFormulae.run(tool, arguments, environment: environment, timeout: timeout, input: input)
         } catch let HomebrewFormulae.Failure.brewFailed(code, message) {
             let name = (tool as NSString).lastPathComponent
-            throw InstallError.commandFailed("\(name) failed (\(code)): \(message.split(separator: "\n").suffix(3).joined(separator: " "))")
+            throw InstallError.commandFailed("\(name) failed (\(code)): \(HomebrewFormulae.summarize(message))")
         }
     }
 }

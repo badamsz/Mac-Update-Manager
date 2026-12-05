@@ -18,6 +18,8 @@ usage: mum scan  [--root DIR]... [--json]
        mum update [APP...|--all] [--dry-run] [--yes] [--json]
        mum history [--json]
        mum restore N
+       mum uninstall APP [--zap] [--dry-run] [--yes]  remove an app (--zap: its settings and data too)
+       mum brew uninstall FORMULA...
        mum ignore APP [--for 7d] [--version V]   ignore an app, or skip one version (until a newer release)
        mum unignore APP [--version V]
        mum github-token [status|set|remove]
@@ -50,6 +52,7 @@ var versionArg: String?
 var json = false
 var showAll = false
 var dryRun = false
+var zapData = false
 var assumeYes = false
 var positional: [String] = []
 while !arguments.isEmpty {
@@ -73,6 +76,7 @@ while !arguments.isEmpty {
     case "--json": json = true
     case "--all": showAll = true
     case "--dry-run": dryRun = true
+    case "--zap": zapData = true
     case "--yes", "-y": assumeYes = true
     case "-h", "--help": print(usage); exit(0)
     case _ where !arg.hasPrefix("-"): positional.append(arg)
@@ -322,6 +326,81 @@ case "permissions":
     }
     #else
     print("App Management is a macOS setting.")
+    #endif
+
+case "brew" where positional.first == "uninstall":
+    let names = Array(positional.dropFirst())
+    guard !names.isEmpty else {
+        FileHandle.standardError.write(Data("mum: name the formulae to uninstall\n".utf8))
+        exit(2)
+    }
+    if !assumeYes {
+        print("Uninstall \(names.joined(separator: ", ")) with Homebrew? [y/N] ", terminator: "")
+        guard let answer = readLine(), ["y", "yes"].contains(answer.lowercased()) else { print("Nothing removed."); exit(0) }
+    }
+    var failures = 0
+    for name in names {
+        do {
+            try await HomebrewFormulae().uninstall(name)
+            print("\(name): uninstalled.")
+        } catch {
+            failures += 1
+            print("\(name): \(error.localizedDescription)")
+        }
+    }
+    exit(failures == 0 ? 0 : 1)
+
+case "uninstall":
+    #if os(macOS)
+    guard let query = positional.first else {
+        FileHandle.standardError.write(Data("mum: name the app to uninstall\n".utf8))
+        exit(2)
+    }
+    let inventory = scanner.scan()
+    let found = inventory.apps.filter { matches($0, query) }
+    guard found.count == 1, let app = found.first else {
+        let message = found.isEmpty ? "no installed app called \(query)"
+            : "several apps match \(query): " + found.map(\.path).joined(separator: ", ") + " — use the bundle ID"
+        FileHandle.standardError.write(Data("mum: \(message)\n".utf8))
+        exit(2)
+    }
+    if app.isAppleSystemApp {
+        FileHandle.standardError.write(Data("mum: \(app.name) is part of macOS\n".utf8))
+        exit(2)
+    }
+    let uninstaller = Uninstaller()
+    let plan = await uninstaller.plan(for: app, cask: nil, installedCasks: inventory.installedCaskTokens)
+    let bytes = ByteCountFormatter.string(fromByteCount: plan.leftoverSize, countStyle: .file)
+    print("\(app.name) \(app.displayVersion ?? "") at \(app.path)")
+    print("  \(plan.summary)")
+    if let pkg = plan.packageID { print("  Installed by the package \(pkg); helpers it added may remain.") }
+    if plan.leftovers.isEmpty {
+        print("  No settings or data found in ~/Library.")
+    } else {
+        print("  Settings and data (\(bytes)):")
+        for item in plan.leftovers {
+            print("    \(item.displayPath())  \(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))")
+        }
+    }
+    if dryRun { exit(0) }
+    var removeData = zapData
+    if !assumeYes {
+        print("Uninstall \(app.name)? [y/N] ", terminator: "")
+        guard let answer = readLine(), ["y", "yes"].contains(answer.lowercased()) else { print("Nothing removed."); exit(0) }
+        if !plan.leftovers.isEmpty && !zapData {
+            print("Also move its settings and data (\(bytes)) to the Trash? [y/N] ", terminator: "")
+            removeData = ["y", "yes"].contains((readLine() ?? "").lowercased())
+        }
+    }
+    do {
+        let outcome = try await uninstaller.uninstall(plan, removing: removeData ? plan.leftovers : [])
+        print(outcome.message)
+    } catch {
+        FileHandle.standardError.write(Data("mum: \(error.localizedDescription)\n".utf8))
+        exit(1)
+    }
+    #else
+    print("Uninstalling needs macOS.")
     #endif
 
 case "brew" where positional.first == "upgrade":

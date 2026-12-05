@@ -283,6 +283,67 @@ final class AppModel {
         startAgentIfNeeded()
     }
 
+    // MARK: Uninstalling
+
+    struct UninstallRequest: Identifiable {
+        let id = UUID()
+        let plan: UninstallPlan
+    }
+
+    private(set) var uninstallRequest: UninstallRequest?
+    private(set) var isPreparingUninstall = false
+
+    /// Works out what uninstalling would remove, then asks (UninstallSheet).
+    func prepareUninstall(_ result: AppCheckResult) {
+        guard !result.app.isAppleSystemApp, !isPreparingUninstall else { return }
+        isPreparingUninstall = true
+        let casks = installedCasks
+        let cask = UninstallPlan.cask(for: result, installedCasks: casks)
+        let uninstaller = Uninstaller(engine: engine)
+        Task {
+            let plan = await uninstaller.plan(for: result.app, cask: cask, installedCasks: casks)
+            uninstallRequest = UninstallRequest(plan: plan)
+            isPreparingUninstall = false
+        }
+    }
+
+    func cancelUninstall() {
+        uninstallRequest = nil
+    }
+
+    func uninstall(_ plan: UninstallPlan, removing leftovers: [Leftover]) {
+        uninstallRequest = nil
+        let id = plan.app.id
+        installStates[id] = .running(.removing)
+        let uninstaller = Uninstaller(engine: engine)
+        Task {
+            do {
+                let outcome = try await uninstaller.uninstall(plan, removing: leftovers)
+                run?.results.removeAll { $0.app.path == plan.app.path }
+                installStates[id] = nil
+                if selection == id { selection = nil }
+                alertMessage = outcome.message
+            } catch {
+                installStates[id] = .failed(error.localizedDescription)
+            }
+            history = UpdateHistory.load()
+        }
+    }
+
+    /// `brew uninstall --formula`; Homebrew refuses if others depend on it.
+    func uninstallTool(_ tool: CLIToolResult) {
+        toolStates[tool.name] = .running(.removing)
+        Task {
+            do {
+                try await HomebrewFormulae().uninstall(tool.name)
+                toolStates[tool.name] = nil
+                tools.removeAll { $0.name == tool.name }
+            } catch {
+                toolStates[tool.name] = .failed(error.localizedDescription)
+            }
+        }
+    }
+
     // MARK: Homebrew formulae
 
     /// Per-formula upgrade progress, keyed by formula name.

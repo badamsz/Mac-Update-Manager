@@ -25,6 +25,8 @@ public struct HomebrewCaskCatalog: Sendable {
         public var relatedIdentifiers: [String] = []
         /// Team IDs found in group-container paths ("G78RJ6NLJU.group.…").
         public var teamIdentifiers: [String] = []
+        /// Files the cask removes on uninstall/zap ("~/Library/Caches/com.foo*").
+        public var zapPaths: [String] = []
 
         /// Every ID the cask names, strongest first.
         public var allIdentifiers: [String] { bundleIdentifiers + relatedIdentifiers }
@@ -113,6 +115,8 @@ public struct HomebrewCaskCatalog: Sendable {
 
     public var count: Int { casks.count }
 
+    public func cask(token: String) -> Cask? { casks[token] }
+
     public func casks(forAppNamed fileName: String) -> [Cask] {
         (byAppName[fileName.lowercased()] ?? []).compactMap { casks[$0] }
     }
@@ -161,7 +165,8 @@ public struct HomebrewCaskCatalog: Sendable {
             appNames: appNames,
             bundleIdentifiers: Array(Set(bundleIDs.filter(looksLikeBundleID))).sorted(),
             relatedIdentifiers: Array(Set(paths.compactMap(identifier(inPath:))).subtracting(bundleIDs)).sorted(),
-            teamIdentifiers: Array(Set(paths.compactMap(teamIdentifier(inPath:)))).sorted()
+            teamIdentifiers: Array(Set(paths.compactMap(teamIdentifier(inPath:)))).sorted(),
+            zapPaths: Array(Set(paths)).sorted()
         )
     }
 

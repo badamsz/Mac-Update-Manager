@@ -180,7 +180,7 @@ public struct UpdateEngine: Sendable {
         var record = entry(plan, method: "brew reinstall --cask \(token)", notes: notes)
         // Not restorable: the new copy lives where Homebrew put it.
         record.notes += trashed.map { ["Previous version: \($0)"] } ?? []
-        return InstallOutcome(entry: record, message: "Reinstalled with Homebrew. " + notes.dropFirst().joined(separator: " "))
+        return InstallOutcome(entry: record, message: (["Reinstalled with Homebrew."] + notes.dropFirst()).joined(separator: " "))
     }
 
     /// True when the bundle at the app's path is still the version that was

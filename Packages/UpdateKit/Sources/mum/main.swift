@@ -29,11 +29,12 @@ usage: mum scan  [--root DIR]... [--json]
 """
 
 var arguments = Array(CommandLine.arguments.dropFirst())
-guard let command = arguments.first else {
+guard let rawCommand = arguments.first else {
     print(usage)
     exit(2)
 }
 arguments.removeFirst()
+let command = rawCommand == "upgrade" ? "update" : rawCommand
 
 var roots: [URL] = []
 var inventoryFile: String?

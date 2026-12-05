@@ -17,6 +17,7 @@ usage: mum scan  [--root DIR]... [--json]
        mum update [APP...|--all] [--dry-run] [--yes] [--json]
        mum history [--json]
        mum restore N
+       mum permissions                  test App Management (needed to replace apps)
 
   APP               an app name, file name or bundle ID (case-insensitive)
   --dry-run         show how each update would be installed, change nothing
@@ -201,6 +202,20 @@ case "restore":
     #else
     FileHandle.standardError.write(Data("mum: restoring needs macOS\n".utf8))
     exit(1)
+    #endif
+
+case "permissions":
+    #if os(macOS)
+    let status = AppManagementPermission.probe(apps: scanner.scan().apps)
+    switch status {
+    case .granted: print("App Management: on (for the app running mum, e.g. Terminal).")
+    case .denied:
+        print("App Management: off. Turn on your terminal app in System Settings › Privacy & Security › App Management.")
+        exit(1)
+    case .unknown: print("App Management: couldn't test (no app in /Applications belongs to your account).")
+    }
+    #else
+    print("App Management is a macOS setting.")
     #endif
 
 case "brew":

@@ -26,6 +26,30 @@ struct MacUpdateManagerApp: App {
                 Button("Install Command-Line Tool\u{2026}") {
                     CommandLineTool.installWithAlert()
                 }
+
+                Divider()
+
+                Button("Check App Management Permission") {
+                    Task {
+                        let status = await model.checkAppManagement()
+                        model.alertMessage = switch status {
+                        case .granted: "App Management is on: Mac Update Manager can replace apps."
+                        case .denied: "App Management is off. Turn on Mac Update Manager in System Settings › Privacy & Security › App Management, then reopen it."
+                        case .unknown: "Couldn't test App Management: no app here belongs to your account. Updates may ask for it the first time."
+                        }
+                    }
+                }
+
+                Button("Open App Management Settings\u{2026}") {
+                    model.openAppManagementSettings()
+                }
+            }
+            CommandGroup(after: .newItem) {
+                Button(model.selectedResult.map { "Open \($0.app.name)" } ?? "Open Selected App") {
+                    if let app = model.selectedResult?.app { model.launch(app) }
+                }
+                .keyboardShortcut("o", modifiers: .command)
+                .disabled(model.selectedResult == nil || model.section == .history || model.section == .tools)
             }
         }
     }

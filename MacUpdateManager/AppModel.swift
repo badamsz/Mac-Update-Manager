@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import UpdateKit
@@ -69,6 +70,10 @@ final class AppModel {
     }
 
     private(set) var signerQuestion: SignerQuestion?
+
+    /// App Management (Privacy & Security), needed to replace other
+    /// developers' apps. Nil until checked.
+    private(set) var appManagement: AppManagementPermission.Status?
 
     var section: Section = .updates
     var searchText = ""
@@ -161,7 +166,49 @@ final class AppModel {
     // MARK: Checking
 
     func checkIfNeeded() async {
-        if run == nil { await check() }
+        if run == nil {
+            await check()
+            await checkAppManagement()
+        }
+    }
+
+    // MARK: App Management permission
+
+    /// Tests the permission (macOS shows its prompt the first time).
+    @discardableResult
+    func checkAppManagement() async -> AppManagementPermission.Status {
+        let apps = results.map(\.app)
+        let status = await Task.detached(priority: .utility) { AppManagementPermission.probe(apps: apps) }.value
+        appManagement = status
+        return status
+    }
+
+    func openAppManagementSettings() {
+        if !AppManagementPermission.openSettings() {
+            alertMessage = "Open System Settings › Privacy & Security › App Management and turn on Mac Update Manager."
+        }
+    }
+
+    /// Whether any queued plan replaces an app bundle itself (downloads),
+    /// as opposed to Homebrew, the App Store or Installer doing it.
+    func needsAppManagement(_ plans: [UpdatePlan]) -> Bool {
+        plans.contains { plan in
+            switch plan.method {
+            case .download, .githubRelease: true
+            default: false
+            }
+        }
+    }
+
+    // MARK: Opening apps
+
+    func launch(_ app: InstalledApp) {
+        let url = URL(fileURLWithPath: app.path)
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            if let error {
+                Task { @MainActor in self.alertMessage = "Could not open \(app.name): \(error.localizedDescription)" }
+            }
+        }
     }
 
     /// `keepFinished` leaves finished installs' results on screen (the

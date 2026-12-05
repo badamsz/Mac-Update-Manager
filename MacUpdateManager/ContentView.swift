@@ -7,6 +7,7 @@ struct ContentView: View {
     @State private var showInspector = true
     @State private var showIssues = false
     @State private var confirmUpdateAll = false
+    @State private var warnAppManagement = false
 
     var body: some View {
         @Bindable var model = model
@@ -37,6 +38,9 @@ struct ContentView: View {
                 }
             }
             .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search")
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if model.appManagement == .denied { AppManagementBanner() }
+            }
         }
         .inspector(isPresented: $showInspector) {
             Group {
@@ -60,12 +64,28 @@ struct ContentView: View {
             ToolbarItem(placement: .primaryAction) {
                 let plans = model.installablePlans
                 Button {
-                    confirmUpdateAll = true
+                    Task {
+                        // Check App Management first so the batch doesn't
+                        // stop at macOS's prompt halfway through.
+                        if model.needsAppManagement(plans), model.appManagement != .granted,
+                           await model.checkAppManagement() == .denied {
+                            warnAppManagement = true
+                        } else {
+                            confirmUpdateAll = true
+                        }
+                    }
                 } label: {
                     Label(plans.isEmpty ? "Update All" : "Update All (\(plans.count))", systemImage: "arrow.down.circle")
                 }
                 .help("Install every update Mac Update Manager can install itself")
                 .disabled(plans.isEmpty || model.isChecking)
+                .alert("Mac Update Manager Can't Replace Apps Yet", isPresented: $warnAppManagement) {
+                    Button("Open App Management Settings") { model.openAppManagementSettings() }
+                    Button("Update Anyway") { confirmUpdateAll = true }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Turn on Mac Update Manager in System Settings › Privacy & Security › App Management, then quit and reopen it. Without it, updates that replace an app will fail; Homebrew, App Store and installer-package updates still work.")
+                }
                 .confirmationDialog("Install \(plans.count) updates?", isPresented: $confirmUpdateAll) {
                     Button("Install \(plans.count) Updates") { model.install(plans) }
                     Button("Cancel", role: .cancel) {}
@@ -193,6 +213,9 @@ struct AppsTable: View {
                     Button("Update to \(plan.targetVersion)") { model.install([plan]) }
                     Divider()
                 }
+                if let result = model.visibleResults.first(where: { $0.id == id }) {
+                    Button("Open \(result.app.name)") { model.launch(result.app) }
+                }
                 Button("Reveal in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: id)])
                 }
@@ -285,5 +308,27 @@ struct IssuesView: View {
             .padding(.vertical, 2)
         }
         .frame(width: 380, height: 300)
+    }
+}
+
+/// Shown above the list while App Management is off.
+struct AppManagementBanner: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "lock.shield").foregroundStyle(.orange).font(.title3)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("App Management is off").font(.headline)
+                Text("Mac Update Manager can't replace apps until you turn it on in Privacy & Security, then reopen it.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Open Settings") { model.openAppManagementSettings() }
+            Button("Check Again") { Task { await model.checkAppManagement() } }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(.orange.opacity(0.12))
     }
 }

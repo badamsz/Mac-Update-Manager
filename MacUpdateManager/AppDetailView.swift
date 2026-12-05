@@ -37,6 +37,9 @@ struct AppDetailView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(result.app.name).font(.title3.weight(.semibold))
                 Text(versionLine).foregroundStyle(.secondary).monospacedDigit()
+                Button("Open App") { model.launch(result.app) }
+                    .buttonStyle(.link)
+                    .font(.callout)
             }
         }
     }

@@ -1,0 +1,13 @@
+# Mac Update Manager
+
+macOS app (SwiftUI) that finds and installs updates for installed apps and Homebrew tools, plus the `mum` command-line tool. See `docs/ARCHITECTURE.md` for the design and `README.md` for usage.
+
+## Rules
+
+- Keep `docs/ARCHITECTURE.md` in sync: any change to the layout, check or install flow, update sources, resolution rules, safety checks, permissions, background agent, app or `mum` commands, file locations, CI or Renovate must update the matching section in the same change. User-visible behaviour also goes in `README.md` and the in-app Help (`MacUpdateManager/HelpView.swift`).
+- `Packages/UpdateKit` must build and test on Linux. Code that needs AppKit, Security, CryptoKit, UserNotifications or FSEvents goes behind `#if os(macOS)` / `#if canImport(...)`; keep the decision logic (planning, matching, scheduling) outside those blocks so it can be tested.
+- Tests stay offline: use `StubFetcher` and the files in `Tests/UpdateKitTests/Fixtures` (see `PhaseTwoTests.swift`). Add a fixture rather than calling a real server.
+- Never weaken an install safety check (checksum/signature, code signature, Team ID, bundle ID, newer version, ask before quitting apps, old version to the Trash) without the user asking.
+- Don't hand-edit the generated Xcode project; change `project.yml`.
+- Before finishing: `swift build` and `swift test --package-path Packages/UpdateKit` must pass. The app target only builds on macOS, so push and check that CI (Tests and Release build) is green.
+- Commit messages: a short summary line, then what changed and why.

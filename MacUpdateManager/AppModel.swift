@@ -75,6 +75,14 @@ final class AppModel {
     /// developers' apps. Nil until checked.
     private(set) var appManagement: AppManagementPermission.Status?
 
+    // Background agent (Phase 4)
+    let settings = AppSettings()
+    @ObservationIgnored private(set) var agent: BackgroundAgent!
+    /// Apple's Software Update list, for information only.
+    private(set) var macOSUpdates: [MacOSUpdate] = []
+    /// Opens the main window; set by a view that has `openWindow`.
+    @ObservationIgnored var openMainWindowAction: (() -> Void)?
+
     var section: Section = .updates
     var searchText = ""
     var selection: AppCheckResult.ID?
@@ -94,6 +102,112 @@ final class AppModel {
         engine.confirmSigner = { [weak self] mismatch in
             await self?.askSigner(mismatch) ?? .deny
         }
+        agent = BackgroundAgent(model: self)
+    }
+
+    // MARK: Background agent
+
+    enum CheckReason { case launch, schedule }
+
+    /// Updates for the menu bar: real updates first, then guesses, and apps
+    /// installed since the last check you started.
+    var menuBarUpdates: [AppCheckResult] {
+        results.filter { $0.status.isActionable || installStates[$0.id] != nil }
+            .sorted { ($0.statusRank, $0.app.name) < ($1.statusRank, $1.app.name) }
+    }
+
+    /// App updates (not guesses) waiting, for the menu bar badge.
+    var pendingCount: Int { results.filter { $0.status == .updateAvailable }.count }
+
+    /// Starts scheduled checks, the folder watcher and the first check.
+    func startAgentIfNeeded() {
+        agent.start()
+    }
+
+    /// A check started by the agent: refreshes everything, announces new
+    /// updates once (not during quiet hours or while you're using the app),
+    /// and installs what you opted in to.
+    func backgroundCheck(reason: CheckReason) async {
+        guard !isChecking, !isInstalling, !isUpgradingTools else { return }
+        if reason == .launch, run != nil { return }
+        await check(keepFinished: true)
+        settings.lastBackgroundCheck = Date()
+        if reason == .launch, appManagement == nil { await checkAppManagement() }
+        if let list = try? await MacOSUpdate.fetch() { macOSUpdates = list }
+
+        let fresh = NotificationPlanner.newUpdates(in: results, preferences: preferences, alreadyNotified: settings.notifiedKeys)
+        let freshFormulae = tools.filter {
+            $0.isOutdated && !$0.isPinned && !settings.notifiedKeys.contains("brew:\($0.name)@\($0.latestVersion)")
+        }
+        if let notice = NotificationPlanner.notice(for: fresh, formulae: freshFormulae) {
+            if NSApp.isActive {
+                // You're looking at the list already.
+                settings.notifiedKeys.formUnion(notice.keys)
+            } else if settings.notificationsEnabled, !settings.isQuietNow {
+                agent.post(notice)
+                settings.notifiedKeys.formUnion(notice.keys)
+            }
+            // During quiet hours nothing is marked, so the next check announces it.
+        }
+
+        let automatic = AutoInstallPolicy.plans(for: results, planner: UpdatePlanner(installedCasks: installedCasks), preferences: preferences)
+        if !automatic.isEmpty { install(automatic) }
+        if settings.autoUpgradeFormulae, !upgradableTools.isEmpty { upgradeTools(upgradableTools) }
+    }
+
+    /// Re-checks only the app bundles FSEvents reported as changed.
+    func rescan(_ paths: Set<String>) async {
+        guard var current = run, !isChecking, !isInstalling else { return }
+        let prefs = preferences
+        let (partial, inventory) = await Task.detached(priority: .utility) { () -> (CheckRun?, Inventory) in
+            let inventory = InventoryScanner().scan()
+            let changed = inventory.apps.filter { paths.contains($0.path) }
+            guard !changed.isEmpty else { return (nil, inventory) }
+            let run = await UpdateChecker.standard(preferences: prefs)
+                .check(Inventory(apps: changed, installedCaskTokens: inventory.installedCaskTokens))
+            return (run, inventory)
+        }.value
+        let present = Set(inventory.apps.map(\.path))
+        current.results.removeAll { paths.contains($0.app.path) || !present.contains($0.app.path) }
+        current.results += partial?.results ?? []
+        run = current
+        installedCasks = inventory.installedCaskTokens
+    }
+
+    func refreshMacOSUpdates() async {
+        if let list = try? await MacOSUpdate.fetch() { macOSUpdates = list }
+    }
+
+    // MARK: Windows and the Dock
+
+    func showMainWindow() {
+        NSApp.setActivationPolicy(.regular)
+        openMainWindowAction?()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func mainWindowOpened() {
+        NSApp.setActivationPolicy(.regular)
+    }
+
+    /// With the menu bar item shown, the app keeps running in the menu bar.
+    func mainWindowClosed() {
+        if settings.showInMenuBar, settings.hideDockIconWhenClosed {
+            NSApp.setActivationPolicy(.accessory)
+        }
+    }
+
+    func setMuted(_ muted: Bool, for app: InstalledApp) {
+        update(app, recheck: false) { $0.muted = muted }
+    }
+
+    func setAutoInstall(_ on: Bool, for app: InstalledApp) {
+        update(app, recheck: false) { $0.autoInstall = on }
+    }
+
+    /// Apps you've set to install automatically.
+    var autoInstallApps: [InstalledApp] {
+        results.map(\.app).filter { preferences[$0].autoInstall }
     }
 
     /// Asks whether to open an installer package signed by someone other
@@ -166,10 +280,7 @@ final class AppModel {
     // MARK: Checking
 
     func checkIfNeeded() async {
-        if run == nil {
-            await check()
-            await checkAppManagement()
-        }
+        startAgentIfNeeded()
     }
 
     // MARK: Homebrew formulae

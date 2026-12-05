@@ -18,6 +18,7 @@ usage: mum scan  [--root DIR]... [--json]
        mum update [APP...|--all] [--dry-run] [--yes] [--json]
        mum history [--json]
        mum restore N
+       mum macos [--json]               macOS updates from Software Update (information only)
        mum permissions                  test App Management (needed to replace apps)
 
   APP               an app name, file name or bundle ID (case-insensitive)
@@ -204,6 +205,21 @@ case "restore":
     FileHandle.standardError.write(Data("mum: restoring needs macOS\n".utf8))
     exit(1)
     #endif
+
+case "macos":
+    // Apple's Software Update, for information; mum never installs these.
+    do {
+        let updates = try await MacOSUpdate.fetch()
+        if json { printJSON(updates); exit(0) }
+        if updates.isEmpty { print("No macOS updates."); exit(0) }
+        var rows = [["Update", "Version", "Size", "Restart"]]
+        for u in updates { rows.append([u.title, u.version ?? "", u.size ?? "", u.needsRestart ? "yes" : ""]) }
+        table(rows)
+        print("\nInstall these from System Settings › General › Software Update.")
+    } catch {
+        FileHandle.standardError.write(Data("mum: \(error.localizedDescription)\n".utf8))
+        exit(1)
+    }
 
 case "permissions":
     #if os(macOS)

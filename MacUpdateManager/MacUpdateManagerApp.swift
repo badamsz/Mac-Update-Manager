@@ -1,7 +1,9 @@
+import AppKit
 import SwiftUI
 
 @main
 struct MacUpdateManagerApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = AppModel()
 
     var body: some Scene {
@@ -9,7 +11,10 @@ struct MacUpdateManagerApp: App {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 1000, minHeight: 520)
-                .task { await model.checkIfNeeded() }
+                .task {
+                    appDelegate.model = model
+                    await model.checkIfNeeded()
+                }
         }
         // Wide enough for every column of the list plus the sidebar and the
         // inspector without truncating. macOS remembers the size you choose
@@ -58,5 +63,50 @@ struct MacUpdateManagerApp: App {
             HelpView()
         }
         .defaultSize(width: 900, height: 620)
+
+        Settings {
+            SettingsView()
+                .environment(model)
+        }
+
+        MenuBarExtra(isInserted: Binding(get: { model.settings.showInMenuBar },
+                                         set: { model.settings.showInMenuBar = $0 })) {
+            MenuBarView()
+                .environment(model)
+                .onAppear { appDelegate.model = model }
+        } label: {
+            MenuBarLabel()
+                .environment(model)
+                .task { appDelegate.model = model }
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+/// Keeps the app running in the menu bar after the window closes, and
+/// starts without a window when launched as a login item.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    weak var model: AppModel?
+    /// Set before any window appears; read once by the main window.
+    nonisolated(unsafe) private static var launchedAtLogin = false
+
+    static func consumeLoginLaunch() -> Bool {
+        defer { launchedAtLogin = false }
+        return launchedAtLogin
+    }
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        Self.launchedAtLogin = event?.eventID == AEEventID(kAEOpenApplication)
+            && event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        MainActor.assumeIsolated { !(model?.settings.showInMenuBar ?? true) }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { MainActor.assumeIsolated { model?.showMainWindow() } }
+        return true
     }
 }

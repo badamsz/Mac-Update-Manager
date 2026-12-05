@@ -268,6 +268,17 @@ private struct AppSettingsView: View {
             ))
             .help("Follow the beta channel where a source has one: Sparkle channels, electron-updater beta feeds, GitHub pre-releases and Homebrew @beta casks.")
 
+            Toggle("Mute notifications", isOn: Binding(
+                get: { pref.muted },
+                set: { model.setMuted($0, for: app) }
+            ))
+            .help("Still listed under Updates, but background checks don't announce it.")
+            Toggle("Install updates automatically", isOn: Binding(
+                get: { pref.autoInstall },
+                set: { model.setAutoInstall($0, for: app) }
+            ))
+            .help("Background checks install this app's updates when they can finish without you (not installer packages or App Store pages). The same safety checks apply.")
+
             if !pref.trustedPackageSigners.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Trusted installer signers").font(.subheadline.weight(.semibold))

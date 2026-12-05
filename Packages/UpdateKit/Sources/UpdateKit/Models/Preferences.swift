@@ -22,13 +22,17 @@ public struct AppPreference: Codable, Sendable, Hashable {
     /// Team IDs the user accepted as signers of this app's installer
     /// packages when they differ from the app's own developer.
     public var trustedPackageSigners: Set<String> = []
+    /// No notifications for this app (it still shows in the list).
+    public var muted = false
+    /// Background checks may install this app's updates without asking.
+    public var autoInstall = false
 
     public init() {}
 
     public var isEmpty: Bool { self == AppPreference() }
 
     enum CodingKeys: String, CodingKey {
-        case ignored, channels, githubRepository, githubTagPrefix, caskToken, confirmedMatches, rejectedMatches, trustedPackageSigners
+        case ignored, channels, githubRepository, githubTagPrefix, caskToken, confirmedMatches, rejectedMatches, trustedPackageSigners, muted, autoInstall
     }
 
     // Every key is optional so older and hand-edited files still load.
@@ -42,6 +46,8 @@ public struct AppPreference: Codable, Sendable, Hashable {
         confirmedMatches = try c.decodeIfPresent(Set<String>.self, forKey: .confirmedMatches) ?? []
         rejectedMatches = try c.decodeIfPresent(Set<String>.self, forKey: .rejectedMatches) ?? []
         trustedPackageSigners = try c.decodeIfPresent(Set<String>.self, forKey: .trustedPackageSigners) ?? []
+        muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
+        autoInstall = try c.decodeIfPresent(Bool.self, forKey: .autoInstall) ?? false
     }
 }
 

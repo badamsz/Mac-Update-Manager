@@ -4,6 +4,8 @@ import UpdateKit
 
 struct ContentView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
     @State private var showInspector = true
     @State private var showIssues = false
     @State private var confirmUpdateAll = false
@@ -118,6 +120,17 @@ struct ContentView: View {
             }
         }
         .navigationTitle(model.section.rawValue)
+        .onAppear {
+            model.openMainWindowAction = { openWindow(id: "main") }
+            if AppDelegate.consumeLoginLaunch(), model.settings.showInMenuBar {
+                // Started at login: stay in the menu bar.
+                dismissWindow(id: "main")
+                model.mainWindowClosed()
+            } else {
+                model.mainWindowOpened()
+            }
+        }
+        .onDisappear { model.mainWindowClosed() }
         .alert("Installer Signed by Another Developer", isPresented: Binding(
             get: { model.signerQuestion != nil }, set: { if !$0 { model.answerSigner(.deny) } }),
             presenting: model.signerQuestion) { question in

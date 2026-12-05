@@ -1,0 +1,74 @@
+import Foundation
+import Observation
+import ServiceManagement
+import UpdateKit
+
+/// App-wide settings (Settings window), kept in UserDefaults. Per-app
+/// choices live in preferences.json with the rest of `Preferences`.
+@MainActor
+@Observable
+final class AppSettings {
+    private let defaults = UserDefaults.standard
+
+    /// Hours between background checks.
+    var checkIntervalHours: Int { didSet { defaults.set(checkIntervalHours, forKey: "checkIntervalHours") } }
+    var notificationsEnabled: Bool { didSet { defaults.set(notificationsEnabled, forKey: "notificationsEnabled") } }
+    var quietHoursEnabled: Bool { didSet { defaults.set(quietHoursEnabled, forKey: "quietHoursEnabled") } }
+    var quietHours: QuietHours {
+        didSet {
+            defaults.set(quietHours.startMinute, forKey: "quietStart")
+            defaults.set(quietHours.endMinute, forKey: "quietEnd")
+        }
+    }
+    /// Upgrade outdated Homebrew formulae after background checks.
+    var autoUpgradeFormulae: Bool { didSet { defaults.set(autoUpgradeFormulae, forKey: "autoUpgradeFormulae") } }
+    var showInMenuBar: Bool { didSet { defaults.set(showInMenuBar, forKey: "showInMenuBar") } }
+    /// With the menu bar item shown, closing the window hides the Dock icon.
+    var hideDockIconWhenClosed: Bool { didSet { defaults.set(hideDockIconWhenClosed, forKey: "hideDockIconWhenClosed") } }
+    /// Updates already announced ("appID@version"), so each is announced once.
+    var notifiedKeys: Set<String> { didSet { defaults.set(Array(notifiedKeys.suffix(1000)), forKey: "notifiedKeys") } }
+    var lastBackgroundCheck: Date? { didSet { defaults.set(lastBackgroundCheck, forKey: "lastBackgroundCheck") } }
+
+    private(set) var launchAtLoginError: String?
+    /// Bumped when the login item changes, so views re-read its status.
+    private var loginItemRevision = 0
+
+    static let intervalChoices = [1, 3, 6, 12, 24]
+
+    init() {
+        defaults.register(defaults: [
+            "checkIntervalHours": 6, "notificationsEnabled": true, "quietHoursEnabled": false,
+            "quietStart": 22 * 60, "quietEnd": 7 * 60, "autoUpgradeFormulae": false,
+            "showInMenuBar": true, "hideDockIconWhenClosed": true,
+        ])
+        checkIntervalHours = max(1, defaults.integer(forKey: "checkIntervalHours"))
+        notificationsEnabled = defaults.bool(forKey: "notificationsEnabled")
+        quietHoursEnabled = defaults.bool(forKey: "quietHoursEnabled")
+        quietHours = QuietHours(startMinute: defaults.integer(forKey: "quietStart"), endMinute: defaults.integer(forKey: "quietEnd"))
+        autoUpgradeFormulae = defaults.bool(forKey: "autoUpgradeFormulae")
+        showInMenuBar = defaults.bool(forKey: "showInMenuBar")
+        hideDockIconWhenClosed = defaults.bool(forKey: "hideDockIconWhenClosed")
+        notifiedKeys = Set(defaults.stringArray(forKey: "notifiedKeys") ?? [])
+        lastBackgroundCheck = defaults.object(forKey: "lastBackgroundCheck") as? Date
+    }
+
+    var isQuietNow: Bool { quietHoursEnabled && quietHours.contains(Date()) }
+
+    // MARK: Login item (SMAppService.mainApp)
+
+    var launchAtLogin: Bool {
+        get { _ = loginItemRevision; return SMAppService.mainApp.status == .enabled }
+        set {
+            defer { loginItemRevision += 1 }
+            do {
+                if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                launchAtLoginError = nil
+            } catch {
+                launchAtLoginError = error.localizedDescription
+            }
+        }
+    }
+
+    /// macOS asks the user to approve the login item in System Settings.
+    var launchAtLoginNeedsApproval: Bool { _ = loginItemRevision; return SMAppService.mainApp.status == .requiresApproval }
+}

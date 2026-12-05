@@ -40,7 +40,14 @@ struct ContentView: View {
         }
         .inspector(isPresented: $showInspector) {
             Group {
-                if ![.tools, .history].contains(model.section), let result = model.selectedResult {
+                if model.section == .history {
+                    if let entry = model.selectedHistoryEntry {
+                        HistoryDetailView(entry: entry)
+                    } else {
+                        ContentUnavailableView("No Selection", systemImage: "clock.arrow.circlepath",
+                                               description: Text("Select an update to see how it was installed."))
+                    }
+                } else if model.section != .tools, let result = model.selectedResult {
                     AppDetailView(result: result)
                 } else {
                     ContentUnavailableView("No Selection", systemImage: "app.dashed",

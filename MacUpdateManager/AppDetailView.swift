@@ -214,10 +214,21 @@ struct ConfidenceView: View {
 
 struct AppIcon: View {
     let path: String
+    var bundleIdentifier: String? = nil
     var size: CGFloat = 18
 
+    /// The app at `path`, or wherever the bundle ID lives now (an app that
+    /// was renamed or moved by an update).
+    private var resolvedPath: String {
+        if FileManager.default.fileExists(atPath: path) { return path }
+        if let id = bundleIdentifier, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+            return url.path
+        }
+        return path
+    }
+
     var body: some View {
-        Image(nsImage: NSWorkspace.shared.icon(forFile: path))
+        Image(nsImage: NSWorkspace.shared.icon(forFile: resolvedPath))
             .resizable()
             .interpolation(.high)
             .frame(width: size, height: size)

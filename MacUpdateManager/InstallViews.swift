@@ -68,13 +68,14 @@ struct HistoryView: View {
     @State private var pendingRestore: HistoryEntry?
 
     var body: some View {
+        @Bindable var model = model
         let entries = model.history.entries
-        Table(entries) {
+        Table(entries, selection: $model.historySelection) {
             TableColumn("Date") { Text($0.date, format: .dateTime.month().day().hour().minute()) }
                 .width(min: 110, ideal: 130)
             TableColumn("App") { entry in
                 HStack(spacing: 8) {
-                    AppIcon(path: entry.appPath)
+                    AppIcon(path: entry.appPath, bundleIdentifier: entry.bundleIdentifier)
                     Text(entry.appName).lineLimit(1)
                 }
             }
@@ -83,7 +84,7 @@ struct HistoryView: View {
             TableColumn("To") { Text($0.toVersion).monospacedDigit() }.width(min: 70, ideal: 100)
             TableColumn("How") { entry in
                 Text(([entry.method] + entry.notes).joined(separator: " · "))
-                    .lineLimit(2)
+                    .lineLimit(1)
                     .help(([entry.method] + entry.notes).joined(separator: "\n"))
             }
             .width(min: 200, ideal: 380)
@@ -110,6 +111,66 @@ struct HistoryView: View {
             Button("Restore") { Task { await model.restore(entry) } }
             Button("Cancel", role: .cancel) {}
         } message: { entry in
+            Text("Version \(entry.toVersion) goes to the Trash and \(entry.fromVersion) is put back. Quit \(entry.appName) first.")
+        }
+    }
+}
+
+/// One past update in full, for the inspector.
+struct HistoryDetailView: View {
+    @Environment(AppModel.self) private var model
+    let entry: HistoryEntry
+    @State private var confirmRestore = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    AppIcon(path: entry.appPath, bundleIdentifier: entry.bundleIdentifier, size: 48)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.appName).font(.title3.weight(.semibold))
+                        Text("\(entry.fromVersion) → \(entry.toVersion)").foregroundStyle(.secondary).monospacedDigit()
+                    }
+                }
+                LabeledContent("Date") { Text(entry.date, format: .dateTime) }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("How").font(.headline)
+                    Text(entry.method).textSelection(.enabled)
+                    ForEach(entry.notes, id: \.self) { Text($0).foregroundStyle(.secondary) }
+                }
+                .font(.callout)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Location").font(.headline)
+                    Text(entry.appPath).textSelection(.enabled)
+                    if let previous = entry.previousPath {
+                        Text("Previously \(previous)").foregroundStyle(.secondary)
+                    }
+                    if let cask = entry.adoptedCask {
+                        Text("Adopted into Homebrew as \(cask)").foregroundStyle(.secondary)
+                    }
+                }
+                .font(.callout)
+                if entry.restored {
+                    Label("Restored to \(entry.fromVersion)", systemImage: "arrow.uturn.backward.circle")
+                        .foregroundStyle(.secondary)
+                } else if entry.canRestore {
+                    Button("Restore \(entry.fromVersion)") { confirmRestore = true }
+                        .disabled(model.isInstalling)
+                } else {
+                    Text(entry.trashedPath == nil
+                         ? "Can't be restored: this update went through Homebrew or the App Store."
+                         : "Can't be restored: the previous version is no longer in the Trash.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .confirmationDialog("Restore \(entry.appName) \(entry.fromVersion)?", isPresented: $confirmRestore) {
+            Button("Restore") { Task { await model.restore(entry) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
             Text("Version \(entry.toVersion) goes to the Trash and \(entry.fromVersion) is put back. Quit \(entry.appName) first.")
         }
     }

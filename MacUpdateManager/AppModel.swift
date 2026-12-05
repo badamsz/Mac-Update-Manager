@@ -64,6 +64,11 @@ final class AppModel {
     var section: Section = .updates
     var searchText = ""
     var selection: AppCheckResult.ID?
+    var historySelection: HistoryEntry.ID?
+
+    var selectedHistoryEntry: HistoryEntry? {
+        history.entries.first { $0.id == historySelection }
+    }
     var sortOrder = [KeyPathComparator(\AppCheckResult.statusRank), KeyPathComparator(\AppCheckResult.app.name)]
 
     init() {

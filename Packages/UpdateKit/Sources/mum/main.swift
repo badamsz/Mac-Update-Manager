@@ -273,7 +273,23 @@ nonisolated func matches(_ app: InstalledApp, _ query: String) -> Bool {
         print("Running apps will be asked to quit; previous versions go to the Trash. Install? [y/N] ", terminator: "")
         guard let answer = readLine(), ["y", "yes"].contains(answer.lowercased()) else { print("Nothing installed."); return }
     }
-    let engine = UpdateEngine()
+    let engine = UpdateEngine(confirmSigner: { mismatch in
+        // Installer package signed by someone other than the app's
+        // developer, but verified by checksum/signature and notarized.
+        var prefs = (try? Preferences.load()) ?? Preferences()
+        if prefs[mismatch.app].trustedPackageSigners.contains(mismatch.signerTeam) { return .allowAlways }
+        print("\n  Warning: \(mismatch.warning)")
+        print("  Open it in Installer? [y] this time, [a] always for \(mismatch.app.name), [N] no: ", terminator: "")
+        fflush(stdout)
+        switch readLine()?.lowercased() {
+        case "y", "yes": return .allowOnce
+        case "a", "always":
+            prefs[mismatch.app].trustedPackageSigners.insert(mismatch.signerTeam)
+            try? prefs.save()
+            return .allowAlways
+        default: return .deny
+        }
+    })
     var failed = 0
     for plan in automatic {
         print("\(plan.app.name) \(plan.targetVersion): ", terminator: "")

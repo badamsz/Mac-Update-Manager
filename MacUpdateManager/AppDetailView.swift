@@ -265,6 +265,23 @@ private struct AppSettingsView: View {
             ))
             .help("Follow the beta channel where a source has one: Sparkle channels, electron-updater beta feeds, GitHub pre-releases and Homebrew @beta casks.")
 
+            if !pref.trustedPackageSigners.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Trusted installer signers").font(.subheadline.weight(.semibold))
+                    ForEach(pref.trustedPackageSigners.sorted(), id: \.self) { team in
+                        HStack {
+                            Text(team).monospaced()
+                            Spacer()
+                            Button("Forget") { model.forgetSigner(team, for: app) }
+                                .buttonStyle(.link)
+                        }
+                    }
+                    Text("Installer packages signed by these Team IDs open without asking, even though the app itself is signed by \(app.teamIdentifier ?? "another developer").")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             DisclosureGroup("Sources") {
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 6) {
                     GridRow {

@@ -59,7 +59,16 @@ final class AppModel {
     private(set) var isInstalling = false
     var alertMessage: String?
     private var queue: [UpdatePlan] = []
-    private let engine = UpdateEngine()
+    private var engine = UpdateEngine()
+
+    /// A pending "installer signed by another developer" question.
+    struct SignerQuestion: Identifiable {
+        let id = UUID()
+        let mismatch: SignerMismatch
+        let reply: CheckedContinuation<SignerDecision, Never>
+    }
+
+    private(set) var signerQuestion: SignerQuestion?
 
     var section: Section = .updates
     var searchText = ""
@@ -77,6 +86,32 @@ final class AppModel {
         } catch {
             preferencesError = "Could not read \(Preferences.defaultURL.path): \(error.localizedDescription)"
         }
+        engine.confirmSigner = { [weak self] mismatch in
+            await self?.askSigner(mismatch) ?? .deny
+        }
+    }
+
+    /// Asks whether to open an installer package signed by someone other
+    /// than the app's developer (remembered answers skip the question).
+    func askSigner(_ mismatch: SignerMismatch) async -> SignerDecision {
+        if preferences[mismatch.app].trustedPackageSigners.contains(mismatch.signerTeam) { return .allowAlways }
+        let decision = await withCheckedContinuation { (reply: CheckedContinuation<SignerDecision, Never>) in
+            signerQuestion = SignerQuestion(mismatch: mismatch, reply: reply)
+        }
+        if decision == .allowAlways {
+            update(mismatch.app, recheck: false) { $0.trustedPackageSigners.insert(mismatch.signerTeam) }
+        }
+        return decision
+    }
+
+    func answerSigner(_ decision: SignerDecision) {
+        guard let question = signerQuestion else { return }
+        signerQuestion = nil
+        question.reply.resume(returning: decision)
+    }
+
+    func forgetSigner(_ team: String, for app: InstalledApp) {
+        update(app, recheck: false) { $0.trustedPackageSigners.remove(team) }
     }
 
     var lastChecked: Date? { run?.checkedAt }

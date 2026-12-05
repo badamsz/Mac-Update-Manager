@@ -103,3 +103,33 @@ public struct UpdatePlan: Codable, Sendable, Hashable, Identifiable {
         self.adoptCask = adoptCask
     }
 }
+
+/// An installer package signed by someone other than the app's developer,
+/// whose download was nevertheless verified by checksum or signature.
+public struct SignerMismatch: Sendable {
+    public var app: InstalledApp
+    /// The installed app's Team ID.
+    public var appTeam: String
+    /// "Developer ID Installer: Name (TEAMID)".
+    public var signer: String
+    public var signerTeam: String
+    /// What else vouched for the download ("SHA-256", "Sparkle signature").
+    public var verification: String
+
+    public init(app: InstalledApp, appTeam: String, signer: String, signerTeam: String, verification: String) {
+        self.app = app
+        self.appTeam = appTeam
+        self.signer = signer
+        self.signerTeam = signerTeam
+        self.verification = verification
+    }
+
+    public var warning: String {
+        "The installer package for \(app.name) is signed by \(signer), not by the developer of the installed app (\(appTeam)). "
+            + "The download matched its \(verification) and the package is notarized by Apple, but only continue if you expect this signer."
+    }
+}
+
+public enum SignerDecision: Sendable {
+    case deny, allowOnce, allowAlways
+}

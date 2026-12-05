@@ -79,6 +79,9 @@ public struct UpdateEngine: Sendable {
     public var masPath: String?
     /// How long to wait for a running app to quit.
     public var quitTimeout: TimeInterval
+    /// Asked when an installer package's signer differs from the app's
+    /// developer but the download was verified another way. Nil refuses.
+    public var confirmSigner: (@Sendable (SignerMismatch) async -> SignerDecision)?
 
     public init(
         workDirectory: URL = UpdateChecker.defaultCacheDirectory.appendingPathComponent("installs", isDirectory: true),
@@ -87,8 +90,10 @@ public struct UpdateEngine: Sendable {
         fetcher: any HTTPFetching = URLSessionFetcher(),
         brewPath: String? = HomebrewFormulae.findBrew(),
         masPath: String? = ["/opt/homebrew/bin/mas", "/usr/local/bin/mas"].first { FileManager.default.isExecutableFile(atPath: $0) },
-        quitTimeout: TimeInterval = 20
+        quitTimeout: TimeInterval = 20,
+        confirmSigner: (@Sendable (SignerMismatch) async -> SignerDecision)? = nil
     ) {
+        self.confirmSigner = confirmSigner
         self.workDirectory = workDirectory
         self.historyURL = historyURL
         self.privileged = privileged
@@ -444,16 +449,42 @@ public struct UpdateEngine: Sendable {
     /// for the user to finish.
     private func openPackage(_ pkg: URL, plan: UpdatePlan, spec: DownloadSpec) async throws -> InstallOutcome {
         let output = String(decoding: try await run("/usr/sbin/pkgutil", ["--check-signature", pkg.path]), as: UTF8.self)
-        guard output.contains("signed by a developer certificate issued by Apple") || output.contains("Status: signed") else {
-            throw VerificationError.codeSignature("the installer package is not signed")
+        // "signed by untrusted certificate" also starts with "Status: signed".
+        guard output.contains("signed by a developer certificate issued by Apple") || output.contains("signed Apple Software") else {
+            throw VerificationError.codeSignature("the installer package is not signed with an Apple-issued certificate")
         }
+        var notes = ["Opened in Installer."]
         if let team = plan.app.teamIdentifier, !output.contains("(\(team))") {
-            throw VerificationError.packageSigner(expected: team, signer: Self.packageSigner(output))
+            let signer = Self.packageSigner(output)
+            guard let signer, let signerTeam = Self.teamID(in: signer), signer.hasPrefix("Developer ID Installer:"),
+                  spec.verification != "code signature only", let confirmSigner,
+                  await isNotarizedPackage(pkg)
+            else { throw VerificationError.packageSigner(expected: team, signer: signer) }
+            let mismatch = SignerMismatch(app: plan.app, appTeam: team, signer: signer, signerTeam: signerTeam,
+                                          verification: spec.verification)
+            switch await confirmSigner(mismatch) {
+            case .deny: throw VerificationError.packageSigner(expected: team, signer: signer)
+            case .allowOnce: notes.append("Signed by \(signer), not the app's developer (\(team)); allowed once.")
+            case .allowAlways: notes.append("Signed by \(signer), not the app's developer (\(team)); trusted for this app.")
+            }
         }
         let installer = URL(fileURLWithPath: "/System/Library/CoreServices/Installer.app")
         _ = try await NSWorkspace.shared.open([pkg], withApplicationAt: installer, configuration: NSWorkspace.OpenConfiguration())
-        return InstallOutcome(entry: entry(plan, method: "Installer package from \(spec.source.displayName)", notes: ["Opened in Installer."]),
+        return InstallOutcome(entry: entry(plan, method: "Installer package from \(spec.source.displayName)", notes: notes),
                               message: "The installer package was checked and opened in Installer; finish the installation there.")
+    }
+
+    /// Gatekeeper's verdict for installer packages: notarized Developer ID.
+    private func isNotarizedPackage(_ pkg: URL) async -> Bool {
+        // spctl prints its verdict on standard error; any non-zero exit fails.
+        (try? await run("/usr/sbin/spctl", ["--assess", "--type", "install", pkg.path])) != nil
+    }
+
+    /// "Name (TEAMID)" → "TEAMID".
+    static func teamID(in signer: String) -> String? {
+        guard let open = signer.lastIndex(of: "("), let close = signer.lastIndex(of: ")"), open < close else { return nil }
+        let id = String(signer[signer.index(after: open)..<close])
+        return id.count == 10 && id.allSatisfy({ $0.isLetter || $0.isNumber }) ? id : nil
     }
 
     /// "Developer ID Installer: Name (TEAMID)" from `pkgutil --check-signature`.

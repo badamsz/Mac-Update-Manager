@@ -95,6 +95,15 @@ struct ContentView: View {
             }
         }
         .navigationTitle(model.section.rawValue)
+        .alert("Installer Signed by Another Developer", isPresented: Binding(
+            get: { model.signerQuestion != nil }, set: { if !$0 { model.answerSigner(.deny) } }),
+            presenting: model.signerQuestion) { question in
+            Button("Open Once") { model.answerSigner(.allowOnce) }
+            Button("Always Trust for \(question.mismatch.app.name)") { model.answerSigner(.allowAlways) }
+            Button("Don't Open", role: .cancel) { model.answerSigner(.deny) }
+        } message: { question in
+            Text(question.mismatch.warning)
+        }
         .alert("Mac Update Manager", isPresented: Binding(
             get: { model.alertMessage != nil }, set: { if !$0 { model.alertMessage = nil } })) {
             Button("OK") {}

@@ -19,13 +19,16 @@ public struct AppPreference: Codable, Sendable, Hashable {
     public var confirmedMatches: Set<String> = []
     /// Matches the user rejected; they are dropped.
     public var rejectedMatches: Set<String> = []
+    /// Team IDs the user accepted as signers of this app's installer
+    /// packages when they differ from the app's own developer.
+    public var trustedPackageSigners: Set<String> = []
 
     public init() {}
 
     public var isEmpty: Bool { self == AppPreference() }
 
     enum CodingKeys: String, CodingKey {
-        case ignored, channels, githubRepository, githubTagPrefix, caskToken, confirmedMatches, rejectedMatches
+        case ignored, channels, githubRepository, githubTagPrefix, caskToken, confirmedMatches, rejectedMatches, trustedPackageSigners
     }
 
     // Every key is optional so older and hand-edited files still load.
@@ -38,6 +41,7 @@ public struct AppPreference: Codable, Sendable, Hashable {
         caskToken = try c.decodeIfPresent(String.self, forKey: .caskToken)
         confirmedMatches = try c.decodeIfPresent(Set<String>.self, forKey: .confirmedMatches) ?? []
         rejectedMatches = try c.decodeIfPresent(Set<String>.self, forKey: .rejectedMatches) ?? []
+        trustedPackageSigners = try c.decodeIfPresent(Set<String>.self, forKey: .trustedPackageSigners) ?? []
     }
 }
 

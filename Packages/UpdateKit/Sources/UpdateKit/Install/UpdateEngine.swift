@@ -179,7 +179,7 @@ public struct UpdateEngine: Sendable {
         if Self.unchanged(plan.app) {
             // Homebrew installed under another name; the old copy is stale.
             if let moved = try? Trash.move(URL(fileURLWithPath: plan.app.path)) {
-                trashed = moved?.path
+                trashed = moved.path
                 notes.append("The old copy at \(plan.app.path) is in the Trash.")
             } else {
                 notes.append("The old copy at \(plan.app.path) is still there; delete it once you've checked the new one.")

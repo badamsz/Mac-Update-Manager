@@ -30,6 +30,12 @@ Before anything is replaced, the new app must have a valid code signature from t
 
 History is kept in `~/Library/Application Support/com.badamsz.MacUpdateManager/history.json`.
 
+## Menu bar and background checks
+
+Mac Update Manager lives in the menu bar: the icon shows how many updates are waiting, and its menu lists them with **Update** buttons, outdated Homebrew formulae, and macOS updates (for information — install those from Software Update). It checks every 6 hours (Settings › General; macOS may delay a check on battery or when the Mac is busy) and re-checks an app within seconds of it being installed or changed.
+
+New updates are announced once, in a single notification per check with **Update All** and **Show**. Nothing is announced while you're using the app or during quiet hours (Settings › Notifications), and you can mute single apps. You can let chosen apps install their updates automatically (only updates that can finish without you), and have Homebrew formulae upgraded automatically (Settings › Automatic Updates). Turn on **Open at login** to start in the menu bar; closing the window keeps it running there.
+
 **Command-line tools.** The Command-Line Tools section lists your Homebrew formulae; **Upgrade** a row, several from the right-click menu, or **Upgrade All** (pinned formulae are left alone).
 
 **Help** is in the Help menu (⌘?) and the toolbar. How the code fits together is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -88,6 +94,7 @@ mum history                  # past updates
 mum restore 1                # put back the version before update 1
 mum brew upgrade --all       # upgrade outdated Homebrew formulae (or name them)
 mum permissions              # is App Management on for this terminal?
+mum macos                    # macOS updates from Software Update (information only)
 ```
 
 From a clone of the repo, without the app:

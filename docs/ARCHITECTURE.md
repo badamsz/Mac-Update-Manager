@@ -15,6 +15,7 @@ Packages/UpdateKit/          Swift package: everything that isn't UI
     Providers/               one file per update source (see §3)
     Resolution/              Resolver (picks the answer), UpdateChecker (runs a check)
     Install/                 planner, verification, install engine, history, permissions
+    Background/              notification, quiet-hours and auto-install policy
   Sources/mum/               the `mum` command-line tool
   Tests/UpdateKitTests/      XCTest, with real-world fixtures in Fixtures/
 Config/                      xcconfig files, winget-go.ref (helper commit)
@@ -59,7 +60,7 @@ Problems reaching a source are collected as `SourceIssue`s instead of failing th
 | `HomebrewCaskProvider` | `formulae.brew.sh/api/cask.json` (`CaskCatalogStore`, ETag) | bundle ID / Team ID from artifacts and zap paths (*verified*), Caskroom ownership, or name | carries SHA-256 and download URL; marks deprecated/disabled casks *stale* (a floor, not an answer) |
 | `GitHubProvider` | `releases.atom`, `releases/latest` redirect | repository named by a cask, an app's feed URL, winget, or the user | tag prefixes for repos with several products; no API token needed |
 | `WingetProvider` | bundled `winget-go lookup --details` | exact name (*hint*) | fallback only; Windows versions, never enough for "update available" alone; may name a GitHub repository |
-| `HomebrewFormulae` | local `brew info --json=v2 --installed` | — | command-line tools, shown separately (§8) |
+| `HomebrewFormulae` | local `brew info --json=v2 --installed` | — | command-line tools, shown separately (§9) |
 
 `UpdateProvider` is the protocol all of them implement. `HTTPFetching` is injected everywhere so tests run offline against fixtures (`StubFetcher`).
 
@@ -108,42 +109,55 @@ AppCheckResult ──► UpdatePlanner ──► UpdatePlan ──► UpdateEngi
 - **Administrator rights** are requested per operation through the standard AppleScript prompt (`PrivilegedRunner`), only when a plain move fails. There is no privileged helper (planned).
 - The app is **not sandboxed** (it must read and replace apps and run `brew`, `hdiutil`, `pkgutil`) and uses the hardened runtime.
 
-## 7. The app
+## 7. Background agent
 
-- `AppModel` (`@Observable`, main actor) holds the last `CheckRun`, preferences, history, install and formula-upgrade queues, the App Management status and pending signer questions. Checks run detached; installs run one at a time.
+The app is also a menu-bar agent; there is no separate daemon.
+
+- **Menu bar item** (`MenuBarExtra`, `MenuBarView.swift`): the number of updates (`AppModel.pendingCount`); the popover lists updates with Update / Update All, outdated formulae with Upgrade All, and macOS updates for information with a link to Software Update. Its label view starts the agent and gives the model a way to open the main window.
+- **`BackgroundAgent`** (`BackgroundAgent.swift`): an `NSBackgroundActivityScheduler` repeats every *N* hours (Settings; default 6, tolerance a quarter of that), so macOS defers checks on battery or under load; a check also runs at launch. `AppFolderWatcher` (FSEvents on `/Applications` and `~/Applications`) reports changed bundles; after 10 s of quiet, `AppModel.rescan` re-checks only those, skipping events caused by our own installs.
+- **`AppModel.backgroundCheck`**: full check (finished installs stay visible), App Management probe on first launch, `softwareupdate --list` (`MacOSUpdate`), then:
+  - **Notifications** — `NotificationPlanner.newUpdates` keeps updates not announced before (`appID@version` keys in UserDefaults), not muted, not ignored, not guesses; `notice(for:formulae:)` groups them into one alert. Posted through `NotificationHandler` (UserNotifications, category with Update All / Show; a newer alert replaces the previous one). Nothing is posted while the app is active (marked as seen) or during quiet hours (not marked, so the next check announces it).
+  - **Automatic installs** — `AutoInstallPolicy` returns plans only for apps with `autoInstall` set and methods that finish unattended (Homebrew cask, download that isn't a package, GitHub release); they go through the normal install queue and checks. Optionally `brew upgrade` for outdated formulae.
+- **App-wide settings** (`AppSettings`, UserDefaults): interval, notifications, quiet hours (`QuietHours`, may cross midnight), automatic formula upgrades, menu bar item, hide Dock icon, open at login (`SMAppService.mainApp`). Per-app `muted` and `autoInstall` live in `preferences.json`.
+- **Lifecycle** (`AppDelegate`): the app keeps running after the window closes while the menu bar item is shown; closing the window switches to the accessory activation policy (no Dock icon) if chosen. Launched as a login item (detected from the launch Apple event), the main window is dismissed at once.
+
+## 8. The app
+
+- `AppModel` (`@Observable`, main actor) holds the last `CheckRun`, preferences, app-wide settings, history, install and formula-upgrade queues, macOS updates, the App Management status, pending signer questions and the background agent. Checks run detached; installs run one at a time.
 - `ContentView`: sidebar sections (Updates, Needs Review, All Apps, Unsupported, Ignored, History, Command-Line Tools), the table, the inspector (`AppDetailView` / `HistoryDetailView`), toolbar (Update All, Check, Help, Inspector) and alerts.
-- `InstallViews`: install section, state labels, History table and detail. `HelpView`: the Help window (⌘?). `CommandLineTool`: links `mum` into `/usr/local/bin`.
+- `InstallViews`: install section, state labels, History table and detail. `HelpView`: the Help window (⌘?). `SettingsView`: the Settings window (⌘,). `MenuBarView`: the menu bar item. `CommandLineTool`: links `mum` into `/usr/local/bin`.
 - Apps updated since the last check you started stay in the Updates list so their result can be read.
 
-## 8. Homebrew command-line tools
+## 9. Homebrew command-line tools
 
 `HomebrewFormulae.installed()` reads `brew info --json=v2 --installed` (no auto-update, no analytics). `upgrade(_:)` runs `brew upgrade --formula <names>` after validating names; the app upgrades one formula at a time for per-row status, `mum brew upgrade` runs brew in the foreground. Pinned formulae are skipped. Upgrades are recorded in History (not restorable).
 
-## 9. The `mum` command
+## 10. The `mum` command
 
-`Sources/mum/main.swift`: `scan`, `check [--all] [--json] [--inventory FILE]`, `update APP…|--all [--dry-run] [--yes] [--json] [--results FILE]` (alias `upgrade`), `history`, `restore N`, `brew`, `brew upgrade FORMULA…|--all`, `permissions`. It's built as the `mum` target, embedded at `Contents/Helpers/mum`, and linked into `/usr/local/bin` from the app menu.
+`Sources/mum/main.swift`: `scan`, `check [--all] [--json] [--inventory FILE]`, `update APP…|--all [--dry-run] [--yes] [--json] [--results FILE]` (alias `upgrade`), `history`, `restore N`, `brew`, `brew upgrade FORMULA…|--all`, `macos`, `permissions`. It's built as the `mum` target, embedded at `Contents/Helpers/mum`, and linked into `/usr/local/bin` from the app menu.
 
-## 10. winget-go helper
+## 11. winget-go helper
 
 The winget catalog is reached through [winget-go](https://github.com/badamsz/winget-go), bundled at `Contents/Helpers/winget-go`. `scripts/build-winget-go.sh` builds it (arm64 + amd64, `CGO_ENABLED=0`, `lipo`) at the commit in `Config/winget-go.ref`; the app's post-build script embeds and signs it. `WingetProvider` runs `winget-go lookup --details` with the portable backend and a timeout.
 
-## 11. Files
+## 12. Files
 
 | What | Where |
 |---|---|
 | Preferences (per-app choices, trusted signers) | `~/Library/Application Support/com.badamsz.MacUpdateManager/preferences.json` |
 | History | `…/com.badamsz.MacUpdateManager/history.json` |
+| App-wide settings, announced updates | UserDefaults (`com.badamsz.MacUpdateManager`) |
 | HTTP cache, cask catalog, install work folders | `~/Library/Caches/com.badamsz.MacUpdateManager/` |
 | `mum` link | `/usr/local/bin/mum` → `Mac Update Manager.app/Contents/Helpers/mum` |
 
-## 12. Build, CI and dependencies
+## 13. Build, CI and dependencies
 
 - **Local:** `scripts/build-winget-go.sh`, `xcodegen generate`, build in Xcode. `Config/Local.xcconfig` (from the example) sets a signing identity; otherwise ad-hoc.
 - **Tests** (`.github/workflows/tests.yml`): `swift test` for UpdateKit on macOS and in a Linux `swift:6.2` container. Tests are offline (fixtures + `StubFetcher`).
 - **Release build** (`.github/workflows/release.yml`): every push builds an unsigned app artifact; tags `v*` and manual runs sign with Developer ID, notarize (`scripts/ci/package.sh`, which signs the helpers first) and, for tags, publish a GitHub Release. Secrets are the same as KVM-Console's.
 - **Renovate** (`renovate.json`): GitHub Actions grouped weekly and pinned to digests; majors need dashboard approval; a custom manager follows winget-go's `main` for `Config/winget-go.ref`.
 
-## 13. Roadmap
+## 14. Roadmap
 
-- **Phase 4:** background checks, menu bar item, notifications.
+- **Phases 1–4 (done):** inventory and sources, accuracy and review, installing, background agent.
 - **Phase 5:** privileged helper (no repeated password prompts), Sparkle self-update for Mac Update Manager.

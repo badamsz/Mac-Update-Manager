@@ -32,13 +32,14 @@ struct HelpView: View {
 }
 
 enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
-    case start, sources, review, installing, safety, appManagement, history, homebrew, commandLine, files, troubleshooting
+    case start, menuBar, sources, review, installing, safety, appManagement, history, homebrew, commandLine, files, troubleshooting
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .start: "Getting Started"
+        case .menuBar: "Menu Bar and Background Checks"
         case .sources: "How Updates Are Found"
         case .review: "Needs Review and Your Choices"
         case .installing: "Installing Updates"
@@ -55,6 +56,7 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
     var symbol: String {
         switch self {
         case .start: "sparkles"
+        case .menuBar: "menubar.arrow.up.rectangle"
         case .sources: "magnifyingglass"
         case .review: "checkmark.seal"
         case .installing: "arrow.down.circle"
@@ -74,6 +76,13 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
             "Mac Update Manager looks at the apps in **/Applications** and **~/Applications**, asks several sources for the newest version of each, and installs updates for you.",
             "**Updates** lists apps with a newer version. **Needs Review** lists apps matched only by name — check that the match is right. **All Apps** shows everything, **Unsupported** the apps no source knows, **Ignored** the apps you've set aside, and **History** what was installed.",
             "Select an app to see, in the inspector on the right, what each source reports, how the update would be installed, and its settings. Press **⌘R** to check again.",
+        ]
+        case .menuBar: [
+            "Mac Update Manager keeps running in the menu bar. The icon shows how many updates are waiting; click it for the list with **Update** buttons, **Update All**, outdated Homebrew formulae, and any macOS updates (shown for information — install those from Software Update).",
+            "It checks every 6 hours (change this in **Settings › General**). macOS may put a check off a little while on battery or when the Mac is busy. When you install or change an app, it's re-checked within seconds.",
+            "**Notifications:** one per check, for updates you haven't been told about, with **Update All** and **Show**. Nothing is announced while you're using the app or during quiet hours (**Settings › Notifications**). To silence one app, turn on **Mute notifications** in its settings.",
+            "**Automatic updates:** turn on **Install updates automatically** for an app to have background checks install its updates — only those that can finish without you, never installer packages or App Store pages. **Settings › Automatic Updates** lists these apps and can upgrade Homebrew formulae automatically too.",
+            "Turn on **Open at login** in Settings to start in the menu bar without a window. Closing the window keeps Mac Update Manager running there (and hides its Dock icon, if you choose). Use **Quit** in the menu bar menu to stop it.",
         ]
         case .sources: [
             "Each app is checked against every source that applies:",
@@ -112,10 +121,10 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
         ]
         case .commandLine: [
             "Choose **Mac Update Manager › Install Command-Line Tool…** to add `mum` to /usr/local/bin. It reads the same settings and history as the app.",
-            "`mum check` — apps with updates (`--all` for every app, `--json` for details)\n`mum update APP…` or `mum update --all` — install updates (`--dry-run` shows the plan, `--yes` skips the question)\n`mum history` and `mum restore N`\n`mum brew` — outdated formulae; `mum brew upgrade FORMULA…` or `--all`\n`mum permissions` — test App Management for your terminal\n`mum scan` — the app inventory",
+            "`mum check` — apps with updates (`--all` for every app, `--json` for details)\n`mum update APP…` or `mum update --all` — install updates (`--dry-run` shows the plan, `--yes` skips the question)\n`mum history` and `mum restore N`\n`mum brew` — outdated formulae; `mum brew upgrade FORMULA…` or `--all`\n`mum permissions` — test App Management for your terminal\n`mum macos` — macOS updates from Software Update\n`mum scan` — the app inventory",
         ]
         case .files: [
-            "Settings: `~/Library/Application Support/com.badamsz.MacUpdateManager/preferences.json`\nHistory: `…/com.badamsz.MacUpdateManager/history.json`\nCaches and downloads: `~/Library/Caches/com.badamsz.MacUpdateManager`",
+            "Per-app settings: `~/Library/Application Support/com.badamsz.MacUpdateManager/preferences.json`\nHistory: `…/com.badamsz.MacUpdateManager/history.json`\nCaches and downloads: `~/Library/Caches/com.badamsz.MacUpdateManager`",
             "Deleting the cache folder is safe; it's rebuilt on the next check.",
         ]
         case .troubleshooting: [

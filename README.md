@@ -107,6 +107,7 @@ mum restore 1                # put back the version before update 1
 mum brew upgrade --all       # upgrade outdated Homebrew formulae (or name them)
 mum uninstall Foo --zap      # remove an app and its settings (to the Trash)
 mum permissions              # is App Management on for this terminal?
+mum help update              # every command has --help; mum --generate-completion-script zsh for completions
 mum macos                    # macOS updates from Software Update (information only)
 ```
 

@@ -8,7 +8,6 @@ dist/
 # SwiftPM
 .build/
 .swiftpm/
-Package.resolved
 # macOS
 .DS_Store
 Config/Local.xcconfig

@@ -151,7 +151,17 @@ The app is also a menu-bar agent; there is no separate daemon.
 
 ## 10. The `mum` command
 
-`Sources/mum/main.swift`: `scan`, `check [--all] [--json] [--inventory FILE]`, `update APP…|--all [--dry-run] [--yes] [--json] [--results FILE]` (alias `upgrade`), `history`, `restore N`, `uninstall APP [--zap] [--dry-run] [--yes]`, `ignore APP [--for 7d] [--version V]`, `unignore APP [--version V]`, `brew`, `brew upgrade FORMULA…|--all`, `brew uninstall FORMULA…`, `macos`, `github-token [status|set|remove]`, `permissions`. It's built as the `mum` target, embedded at `Contents/Helpers/mum`, and linked into `/usr/local/bin` from the app menu.
+`Sources/mum/` uses Apple's [swift-argument-parser](https://github.com/apple/swift-argument-parser) (the package's only dependency, pinned in `Package.resolved`): each subcommand is a `ParsableCommand` type that declares its arguments, so help, validation (exit code 64 with usage) and shell completion (`mum --generate-completion-script zsh`) come from the library.
+
+| File | Commands |
+|---|---|
+| `MUM.swift` | the root command; `scan`, `check`, `history`, `restore`, `macos`, `permissions`; `ScanOptions` (`--root`) |
+| `UpdateCommand.swift` | `update` (alias `upgrade`), `uninstall` |
+| `PreferenceCommands.swift` | `ignore`, `unignore`, `github-token status|set|remove` |
+| `BrewCommand.swift` | `brew` (`list` by default), `brew upgrade`, `brew uninstall` |
+| `Support.swift` | output (`table`, `printJSON`, `fail`), `confirm`, app matching, preferences, check-and-prune |
+
+It's built as the `mum` target, embedded at `Contents/Helpers/mum`, and linked into `/usr/local/bin` from the app menu.
 
 ## 11. winget-go helper
 

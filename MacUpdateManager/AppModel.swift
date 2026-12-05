@@ -92,7 +92,9 @@ final class AppModel {
     /// Rows for the selected sidebar section, search applied.
     var visibleResults: [AppCheckResult] {
         let inSection: [AppCheckResult] = switch section {
-        case .updates: results.filter { $0.status.isActionable }
+        // Apps updated (or failed) since the last check you started stay in
+        // the list, so their result can be read.
+        case .updates: results.filter { $0.status.isActionable || installStates[$0.id] != nil }
         case .review: results.filter(\.needsReview)
         case .all: results
         case .unsupported: results.filter { $0.status == .unsupported || $0.status == .unknown }
@@ -127,10 +129,15 @@ final class AppModel {
         if run == nil { await check() }
     }
 
-    func check() async {
+    /// `keepFinished` leaves finished installs' results on screen (the
+    /// check that follows an install); a check you start clears them.
+    func check(keepFinished: Bool = false) async {
         guard !isChecking else { return }
         isChecking = true
         defer { isChecking = false }
+        if !keepFinished {
+            installStates = installStates.filter { $0.value.isPending }
+        }
 
         let prefs = preferences
         // Disk scanning and catalog parsing stay off the main thread.
@@ -206,7 +213,7 @@ final class AppModel {
             history = UpdateHistory.load()
         }
         isInstalling = false
-        if installedAny { await check() }
+        if installedAny { await check(keepFinished: true) }
     }
 
     func restore(_ entry: HistoryEntry) async {

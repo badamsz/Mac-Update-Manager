@@ -12,7 +12,14 @@ struct AppDetailView: View {
             VStack(alignment: .leading, spacing: 16) {
                 header
                 verdict
-                if let plan = model.plan(for: result) { InstallSection(plan: plan) }
+                if let plan = model.plan(for: result) {
+                    InstallSection(plan: plan)
+                } else if let state = model.installStates[result.id] {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Install").font(.headline)
+                        InstallStateLabel(state: state, showsDetail: true)
+                    }
+                }
                 if !result.candidates.isEmpty { sources }
                 if !result.rejected.isEmpty { rejected }
                 AppSettingsView(app: result.app)

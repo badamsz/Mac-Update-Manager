@@ -9,6 +9,8 @@ public enum VerificationError: LocalizedError, Equatable {
     case unsupported(String)
     case codeSignature(String)
     case wrongTeam(expected: String, found: String?)
+    /// An installer package signed by someone other than the app's developer.
+    case packageSigner(expected: String, signer: String?)
     case wrongBundle(expected: String, found: String?)
     case olderVersion(installed: String, found: String)
     case unverifiable
@@ -20,6 +22,8 @@ public enum VerificationError: LocalizedError, Equatable {
         case let .unsupported(what): "\(what) cannot be checked on this system."
         case let .codeSignature(detail): "The new app's code signature is not valid: \(detail)"
         case let .wrongTeam(expected, found): "The new app is signed by \(found ?? "no team"), not by the installed app's developer (\(expected))."
+        case let .packageSigner(expected, signer):
+            "The installer package is signed by \(signer ?? "an unknown developer"), not by the installed app's developer (\(expected)), so it was not opened."
         case let .wrongBundle(expected, found): "The download contains \(found ?? "an app without a bundle ID"), not \(expected)."
         case let .olderVersion(installed, found): "The download holds \(found), which is not newer than the installed \(installed)."
         case .unverifiable: "Neither the installed app nor the download can be verified (no developer signature and no published checksum)."

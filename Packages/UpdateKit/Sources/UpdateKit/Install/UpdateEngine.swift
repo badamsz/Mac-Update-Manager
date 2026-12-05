@@ -448,12 +448,20 @@ public struct UpdateEngine: Sendable {
             throw VerificationError.codeSignature("the installer package is not signed")
         }
         if let team = plan.app.teamIdentifier, !output.contains("(\(team))") {
-            throw VerificationError.wrongTeam(expected: team, found: nil)
+            throw VerificationError.packageSigner(expected: team, signer: Self.packageSigner(output))
         }
         let installer = URL(fileURLWithPath: "/System/Library/CoreServices/Installer.app")
         _ = try await NSWorkspace.shared.open([pkg], withApplicationAt: installer, configuration: NSWorkspace.OpenConfiguration())
         return InstallOutcome(entry: entry(plan, method: "Installer package from \(spec.source.displayName)", notes: ["Opened in Installer."]),
                               message: "The installer package was checked and opened in Installer; finish the installation there.")
+    }
+
+    /// "Developer ID Installer: Name (TEAMID)" from `pkgutil --check-signature`.
+    static func packageSigner(_ output: String) -> String? {
+        output.split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { $0.hasPrefix("1. ") }
+            .map { String($0.dropFirst(3)) }
     }
 
     // MARK: Restore

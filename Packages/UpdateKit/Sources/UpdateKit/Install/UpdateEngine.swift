@@ -462,6 +462,9 @@ public struct UpdateEngine: Sendable {
     /// the Trash in its place.
     @discardableResult
     public func restore(_ entry: HistoryEntry) async throws -> String {
+        if entry.restored {
+            throw InstallError.commandFailed("\(entry.appName) \(entry.fromVersion) was already restored from this update.")
+        }
         guard let trashedPath = entry.trashedPath, FileManager.default.fileExists(atPath: trashedPath) else {
             throw InstallError.commandFailed("The previous version is no longer in the Trash.")
         }

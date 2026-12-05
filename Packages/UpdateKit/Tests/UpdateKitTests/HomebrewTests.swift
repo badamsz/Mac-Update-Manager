@@ -95,3 +95,30 @@ final class FormulaNameTests: XCTestCase {
         }
     }
 }
+
+final class SuccessorCaskTests: XCTestCase {
+    /// RealVNC Viewer 7 (com.realvnc.vncviewer) was replaced by RealVNC
+    /// Connect; the realvnc-connect-viewer cask only mentions the old app's
+    /// preferences in its zap list.
+    func testReplacementAppIsAHintNotAnUpdate() async throws {
+        let catalog = try HomebrewCaskCatalog(data: try Fixture.data("realvnc-connect-viewer.json"))
+        let viewer = InstalledApp.make("VNC Viewer", version: "7.15.1", bundleID: "com.realvnc.vncviewer")
+        let report = await HomebrewCaskProvider(catalog: catalog).check(Inventory(apps: [viewer]))
+        let candidate = try XCTUnwrap(report.candidates[viewer.id]?.first)
+        XCTAssertEqual(candidate.matchStrength, .hint)
+        XCTAssertEqual(candidate.replacement, "RealVNC Connect Viewer")
+
+        let result = Resolver().resolve(viewer, candidates: [candidate])
+        XCTAssertEqual(result.status, .possiblyNewer)
+        XCTAssertTrue(result.explanation.hasPrefix("RealVNC Connect Viewer replaces this app"))
+        var prefs = Preferences()
+        prefs[viewer].confirmedMatches = [candidate.matchKey]
+        XCTAssertNotEqual(UpdateChecker(providers: [], preferences: prefs).resolve(viewer, candidates: [candidate]).status, .updateAvailable,
+                          "confirming doesn't turn a replacement into an update")
+        let plan = UpdatePlanner(installedCasks: [], homebrewAvailable: true).plan(result)
+        XCTAssertFalse(plan?.method.isAutomatic ?? false, "never installed over the old app")
+
+        let cask = try XCTUnwrap(catalog.cask(token: "realvnc-connect-viewer"))
+        XCTAssertFalse(cask.isSuccessor(of: "com.realvnc.rvncconnect", fileName: "RealVNC Connect.app"), "the new app itself matches normally")
+    }
+}

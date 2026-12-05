@@ -1,0 +1,44 @@
+[
+ {
+  "token": "realvnc-connect-viewer",
+  "name": [
+   "RealVNC Connect Viewer"
+  ],
+  "version": "8.6.2",
+  "url": "https://downloads.realvnc.com/download/file/realvnc-connect-viewer/RealVNC-Connect-Viewer-8.6.2-MacOSX-universal.pkg",
+  "sha256": "e9c70f5ec60c1f70b847a859cb4988b07b15184013106fc5622ae4d15ddcef66",
+  "homepage": "https://www.realvnc.com/",
+  "artifacts": [
+   {
+    "uninstall": [
+     {
+      "quit": "com.realvnc.rvncconnect",
+      "pkgutil": "com.realvnc.rvncconnect.viewer.1"
+     }
+    ]
+   },
+   {
+    "pkg": [
+     "RealVNC-Connect-Viewer-8.6.2-MacOSX-universal.pkg"
+    ]
+   },
+   {
+    "zap": [
+     {
+      "trash": [
+       "~/Library/Application Support/rvnc",
+       "~/Library/Logs/vnc",
+       "~/Library/Preferences/com.realvnc.rvncconnect.plist",
+       "~/Library/Preferences/com.realvnc.vncviewer.plist",
+       "~/Library/Saved Application State/com.realvnc.vncviewer.savedState"
+      ],
+      "rmdir": "~/.vnc"
+     }
+    ]
+   }
+  ],
+  "auto_updates": null,
+  "deprecated": false,
+  "disabled": false
+ }
+]

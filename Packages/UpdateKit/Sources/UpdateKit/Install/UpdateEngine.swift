@@ -21,6 +21,9 @@ public struct InstallOutcome: Sendable {
     public var entry: HistoryEntry
     /// One line for the user: what happened.
     public var message: String
+    /// Handed to another app to finish (Installer, the App Store), so the
+    /// update isn't done yet.
+    public var handedOff = false
 }
 
 public enum InstallError: LocalizedError {
@@ -152,7 +155,8 @@ public struct UpdateEngine: Sendable {
         let url = trackID.flatMap { URL(string: "macappstore://apps.apple.com/app/id\($0)") } ?? page
         guard let url else { throw InstallError.needsManual("Open the App Store to update \(plan.app.name).") }
         await MainActor.run { _ = NSWorkspace.shared.open(url) }
-        return InstallOutcome(entry: entry(plan, method: "App Store"), message: "Opened \(plan.app.name) in the App Store; click Update there.")
+        return InstallOutcome(entry: entry(plan, method: "App Store"), message: "Opened \(plan.app.name) in the App Store; click Update there.",
+                              handedOff: true)
     }
 
     private func brewUpgrade(_ plan: UpdatePlan, token: String) async throws -> InstallOutcome {
@@ -484,7 +488,8 @@ public struct UpdateEngine: Sendable {
         let installer = URL(fileURLWithPath: "/System/Library/CoreServices/Installer.app")
         _ = try await NSWorkspace.shared.open([pkg], withApplicationAt: installer, configuration: NSWorkspace.OpenConfiguration())
         return InstallOutcome(entry: entry(plan, method: "Installer package from \(spec.source.displayName)", notes: notes),
-                              message: "The installer package was checked and opened in Installer; finish the installation there.")
+                              message: "The installer package was checked and opened in Installer; finish the installation there.",
+                              handedOff: true)
     }
 
     /// Gatekeeper's verdict for installer packages: notarized Developer ID.

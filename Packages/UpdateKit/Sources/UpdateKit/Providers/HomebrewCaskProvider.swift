@@ -33,7 +33,14 @@ public struct HomebrewCaskProvider: UpdateProvider {
         }
 
         for app in inventory.apps where !app.isAppleSystemApp {
-            guard let (cask, strength) = match(app, in: catalog, installed: inventory.installedCaskTokens) else { continue }
+            guard var (cask, strength) = match(app, in: catalog, installed: inventory.installedCaskTokens) else { continue }
+            var replacement: String?
+            if let id = app.bundleIdentifier, cask.isSuccessor(of: id, fileName: app.fileName) {
+                // A different app that replaces this one: a hint, never an
+                // update to install over it.
+                strength = .hint
+                replacement = cask.names.first ?? cask.token
+            }
             report.add(VersionCandidate(
                 source: .homebrewCask,
                 version: cask.shortVersion,
@@ -46,7 +53,8 @@ public struct HomebrewCaskProvider: UpdateProvider {
                 selfUpdating: cask.autoUpdates,
                 channel: cask.token.split(separator: "@").dropFirst().first.map(String.init),
                 note: Self.note(for: cask),
-                isStale: (cask.disabled || cask.deprecated) && cask.deprecationReason != "discontinued"
+                isStale: (cask.disabled || cask.deprecated) && cask.deprecationReason != "discontinued",
+                replacement: replacement
             ), for: app)
         }
         return report

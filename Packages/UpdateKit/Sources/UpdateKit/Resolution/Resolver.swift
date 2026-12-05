@@ -115,6 +115,10 @@ public struct Resolver: Sendable {
                 return result(.possiblyNewer, .low, best: best,
                               "The winget catalog lists \(theirs) for Windows; the Mac release may differ. Check the publisher's site.")
             }
+            if let replacement = best.replacement {
+                return result(.possiblyNewer, .low, best: best,
+                              "\(replacement) replaces this app (\(sourceName) lists \(theirs)). Installing it adds a new app instead of updating this one; get it from its web page if you want to switch, or ignore this app.")
+            }
             if best.matchStrength == .hint {
                 return result(.possiblyNewer, .low, best: best,
                               "\(sourceName) lists \(theirs), but it was matched by name only. Confirm the match before updating.")

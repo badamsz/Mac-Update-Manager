@@ -93,6 +93,9 @@ public struct VersionCandidate: Hashable, Sendable, Codable {
     /// The source stopped tracking the app for another reason than it
     /// being discontinued, so its version may be out of date.
     public var isStale: Bool
+    /// Set when the source describes a different app that replaces this one
+    /// (its name); such a candidate is never installed over the app.
+    public var replacement: String?
 
     public init(
         source: UpdateSource,
@@ -110,7 +113,8 @@ public struct VersionCandidate: Hashable, Sendable, Codable {
         selfUpdating: Bool = false,
         channel: String? = nil,
         note: String? = nil,
-        isStale: Bool = false
+        isStale: Bool = false,
+        replacement: String? = nil
     ) {
         self.source = source
         self.version = version
@@ -128,6 +132,7 @@ public struct VersionCandidate: Hashable, Sendable, Codable {
         self.channel = channel
         self.note = note
         self.isStale = isStale
+        self.replacement = replacement
     }
 
     public var parsedVersion: AppVersion? { AppVersion(version) }

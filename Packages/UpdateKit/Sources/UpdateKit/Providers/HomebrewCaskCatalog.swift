@@ -87,6 +87,20 @@ public struct HomebrewCaskCatalog: Sendable {
             return allIdentifiers.contains { vendor($0) == mine }
         }
 
+        /// A cask for a different app that replaces this one: it quits or
+        /// installs other bundle IDs and only mentions this one among the
+        /// files it cleans up (RealVNC Connect Viewer lists the old VNC
+        /// Viewer's preferences). Installing it adds the new app rather than
+        /// updating the installed one.
+        public func isSuccessor(of bundleID: String, fileName: String) -> Bool {
+            let id = bundleID.lowercased()
+            guard !bundleIdentifiers.isEmpty,
+                  !bundleIdentifiers.contains(where: { let o = $0.lowercased(); return o == id || id.hasPrefix(o + ".") }),
+                  !appNames.contains(where: { $0.caseInsensitiveCompare(fileName) == .orderedSame })
+            else { return false }
+            return names(bundleID)
+        }
+
         /// Variants such as `firefox@beta` or `iterm2@nightly`.
         public var isVariant: Bool { token.contains("@") }
     }

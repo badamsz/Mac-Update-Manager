@@ -52,6 +52,12 @@ struct InstallStateLabel: View {
                 .foregroundStyle(.green)
                 .help(message)
                 .fixedSize(horizontal: false, vertical: showsDetail)
+        case let .handedOff(message):
+            Label(showsDetail ? message : (message.contains("App Store") ? "Finish in App Store" : "Finish in Installer"),
+                  systemImage: "arrow.up.forward.app")
+                .foregroundStyle(.orange)
+                .help(message)
+                .fixedSize(horizontal: false, vertical: showsDetail)
         case let .failed(message):
             Label(showsDetail ? message : "Failed", systemImage: "xmark.octagon.fill")
                 .foregroundStyle(.red)

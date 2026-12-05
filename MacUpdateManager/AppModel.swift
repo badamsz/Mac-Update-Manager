@@ -44,12 +44,14 @@ final class AppModel {
         case queued
         case running(InstallStage)
         case done(String)
+        /// Opened in Installer or the App Store for you to finish.
+        case handedOff(String)
         case failed(String)
 
         var isPending: Bool {
             switch self {
             case .queued, .running: true
-            case .done, .failed: false
+            case .done, .handedOff, .failed: false
             }
         }
     }
@@ -502,7 +504,7 @@ final class AppModel {
                         self.installStates[id] = .running(stage)
                     }
                 }
-                installStates[id] = .done(outcome.message)
+                installStates[id] = outcome.handedOff ? .handedOff(outcome.message) : .done(outcome.message)
                 installedAny = true
             } catch {
                 installStates[id] = .failed(error.localizedDescription)

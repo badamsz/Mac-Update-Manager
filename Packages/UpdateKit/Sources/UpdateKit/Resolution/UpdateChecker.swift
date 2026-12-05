@@ -115,7 +115,7 @@ public struct UpdateChecker: Sendable {
             .filter { !pref.rejectedMatches.contains($0.matchKey) }
             .map { candidate -> VersionCandidate in
                 var c = candidate
-                if pref.confirmedMatches.contains(c.matchKey), c.matchStrength < .verified { c.matchStrength = .verified }
+                if pref.confirmedMatches.contains(c.matchKey), c.matchStrength < .verified, c.replacement == nil { c.matchStrength = .verified }
                 return c
             }
         var result = resolver.resolve(app, candidates: adjusted)

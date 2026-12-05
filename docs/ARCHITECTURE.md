@@ -77,6 +77,7 @@ A `VersionCandidate` has a `source`, `version`/`build`, and a **match strength**
 - App Store apps are decided by the App Store alone; others' answers are shown as notes ("Homebrew lists X outside the App Store").
 - Compares with `AppVersion` (handles `v1.2`, `1.2.3,456`, `2.0b3`, `6.0.2 (6020)`, pre-releases), Sparkle builds, build-number schemes, and "short.build" forms.
 - Treats stale casks as a floor; a hint on an older major version is a different product.
+- **Replacement apps:** a cask that quits or installs other bundle IDs and only names this app's ID among the files it cleans up (`Cask.isSuccessor` — RealVNC Connect Viewer listing the old VNC Viewer's preferences) is a different app that replaces this one. Its candidate is a hint with `replacement` set: the result is *possibly newer* with an explanation, confirming it doesn't make it installable, and it's never installed over the old app.
 - **Confidence:** high for embedded/verified, medium for name, low for hints; up a step when another source agrees, down when a verified source disagrees. A hint alone yields at most *possibly newer*.
 
 Statuses: `updateAvailable`, `possiblyNewer`, `upToDate`, `unknown`, `unsupported`, `system` (Apple apps), `ignored`.
@@ -102,6 +103,7 @@ AppCheckResult ──► UpdatePlanner ──► UpdatePlan ──► UpdateEngi
 - **Check the new bundle** (`checkReplacement`): valid code signature (`SecStaticCodeCheckValidity`, strict, all architectures, nested code), same Team ID, same bundle ID, newer version (or newer build at the same version). With no Team ID on the installed app, a download without a checksum is refused. A download that holds the installed version reports that the vendor still serves it.
 - **Swap**: ask the app to quit (never force), move the old bundle to the Trash, move the new one into place — under the new bundle name when the old name contains its version. Falls back to an administrator prompt (AppleScript) when the folder needs it, and restores the old bundle if the move fails. Relaunches the app if it was running.
 - **Adopt** into Homebrew: `brew install --cask --adopt <token>`.
+- **Handed off**: installer packages and App Store pages are finished by the user, so `InstallOutcome.handedOff` is set and the app shows "Finish in Installer" rather than "Updated"; the next check confirms the result.
 - **Installer packages**: `pkgutil --check-signature` must show an Apple-issued certificate whose Team ID matches the app; otherwise the package is refused unless it is a notarized Developer ID Installer package (`spctl --assess --type install`), the download matched a checksum/signature, and the user approves the signer (once, or always for that app — `Preferences.trustedPackageSigners`). Then it opens in Installer.
 - **Homebrew casks**: `brew upgrade --cask`; if the app on disk didn't change (Homebrew already listed the new version), `brew reinstall --cask`, trashing a stale copy left under another name.
 

@@ -166,7 +166,7 @@ private struct CandidateRow: View {
                 // Matches the app made itself (its own feed or receipt)
                 // need no review.
                 if candidate.matchStrength < .embedded {
-                    if candidate.matchStrength <= .name {
+                    if candidate.matchStrength <= .name, candidate.replacement == nil {
                         Button("Confirm") { model.confirm(candidate, for: app) }
                             .help("This is the right app; trust this source.")
                     }

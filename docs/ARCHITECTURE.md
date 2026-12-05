@@ -17,6 +17,7 @@ Packages/UpdateKit/          Swift package: everything that isn't UI
     Install/                 planner, verification, install engine, history, permissions
     Background/              notification, quiet-hours and auto-install policy
     Uninstall/               LeftoverFinder, Uninstaller
+    System/                  ProcessRunner, Trash and Shell, JSONCoding, Log
   Sources/mum/               the `mum` command-line tool
   Tests/UpdateKitTests/      XCTest, with real-world fixtures in Fixtures/
 Config/                      xcconfig files, winget-go.ref (helper commit)
@@ -115,7 +116,9 @@ AppCheckResult ──► UpdatePlanner ──► UpdatePlan ──► UpdateEngi
 
 `Uninstaller.uninstall` asks the app to quit, then runs `brew uninstall --cask` for Homebrew-owned apps or moves the bundle to the Trash (administrator prompt if needed), moves the chosen leftovers to the Trash, and records a History entry (`isUninstall`, `toVersion` "Uninstalled"). Restore puts a trashed bundle back; Homebrew-deleted apps can't be restored. Formulae are removed with `brew uninstall --formula` (Homebrew refuses when others depend on them).
 
-**Homebrew environment.** Read-only brew calls set `HOMEBREW_NO_AUTO_UPDATE` (`quietBrew`); commands that change things — upgrade, reinstall, adopt, uninstall — use `changingBrew`, which lets Homebrew refresh its catalogue first so it agrees with the versions found (a stale local catalogue made `--adopt` fail). `HomebrewFormulae.summarize` reduces brew's output to its `Error:` lines.
+**Homebrew.** Every `brew` call goes through the `Homebrew` client (`Providers/Homebrew.swift`): it locates brew, validates names, runs read-only calls with `HOMEBREW_NO_AUTO_UPDATE` and calls that change things (upgrade, reinstall, adopt, uninstall) without it, so Homebrew refreshes its catalogue first and agrees with the versions found (a stale local catalogue made `--adopt` fail). Failures become `Homebrew.Failure` with brew's `Error:` lines as the summary. `HomebrewFormulae.parse` reads `brew info --json=v2`.
+
+**Shared helpers (`System/`).** `ProcessRunner` runs every other tool (hdiutil, ditto, tar, pkgutil, spctl, softwareupdate, winget-go) with a timeout, optional input and error capture, and finds tools in the Homebrew folders. `Trash` moves items to the Trash (`move`) and names them uniquely (`uniqueURL`); `Shell.quote` and `PrivilegedRunner.move`/`moveToTrash` are the only way administrator shell commands are built. `JSONCoding` is the one encoder/decoder setup (pretty, sorted keys, ISO 8601 dates; reads older numeric dates). `Log` writes to the unified log (subsystem `com.badamsz.MacUpdateManager`; categories checks, install, storage, background) on macOS and to standard error with `MUM_DEBUG` elsewhere. `DownloadSpec.verification` is a `Verification` enum; `HistoryEntry.kind` (`appUpdate`, `formulaUpgrade`, `uninstall`) replaces the older `isUninstall` flag and `brew:` path prefix, which are still read. `UpdateHistory.append`/`markRestored` are the only writers of history.
 
 ## 6. Permissions
 
@@ -162,6 +165,7 @@ The winget catalog is reached through [winget-go](https://github.com/badamsz/win
 | Preferences (per-app choices, ignores and skipped versions, trusted signers) | `~/Library/Application Support/com.badamsz.MacUpdateManager/preferences.json` |
 | History | `…/com.badamsz.MacUpdateManager/history.json` |
 | App-wide settings, announced updates | UserDefaults (`com.badamsz.MacUpdateManager`) |
+| Diagnostics | unified log, subsystem `com.badamsz.MacUpdateManager` (Console.app) |
 | HTTP cache, cask catalog, install work folders | `~/Library/Caches/com.badamsz.MacUpdateManager/` |
 | `mum` link | `/usr/local/bin/mum` → `Mac Update Manager.app/Contents/Helpers/mum` |
 

@@ -35,7 +35,7 @@ public struct CachedFetcher: Sendable {
         let metaURL = directory.appendingPathComponent(name + ".meta.json")
 
         let cached = try? Data(contentsOf: bodyURL)
-        let meta = (try? Data(contentsOf: metaURL)).flatMap { try? JSONDecoder().decode(Meta.self, from: $0) }
+        let meta = (try? Data(contentsOf: metaURL)).flatMap { try? JSONCoding.decoder().decode(Meta.self, from: $0) }
 
         if let cached, let meta, Date().timeIntervalSince(meta.fetchedAt) < maxAge {
             return (cached, .fresh)
@@ -51,7 +51,7 @@ public struct CachedFetcher: Sendable {
             let (data, response) = try await fetcher.send(request)
             if response.statusCode == 304, let cached, var meta {
                 meta.fetchedAt = Date()
-                try? JSONEncoder().encode(meta).write(to: metaURL, options: .atomic)
+                Self.write(meta, to: metaURL)
                 return (cached, .notModified)
             }
             guard (200..<300).contains(response.statusCode) else { throw HTTPError.status(response.statusCode, url) }
@@ -61,12 +61,23 @@ public struct CachedFetcher: Sendable {
                 fetchedAt: Date()
             )
             try data.write(to: bodyURL, options: .atomic)
-            try? JSONEncoder().encode(newMeta).write(to: metaURL, options: .atomic)
+            Self.write(newMeta, to: metaURL)
             return (data, .network)
         } catch {
+            Log.checks.error("\(url.host ?? url.absoluteString): \(error.localizedDescription)")
             // Offline or the server is down: an old catalog beats none.
             if let cached { return (cached, .staleAfterError) }
             throw error
+        }
+    }
+
+    /// The cache's bookkeeping is best effort; a failed write only costs a
+    /// full download next time.
+    private static func write(_ meta: Meta, to url: URL) {
+        do {
+            try JSONCoding.encoder().encode(meta).write(to: url, options: .atomic)
+        } catch {
+            Log.storage.error("Couldn't write \(url.lastPathComponent): \(error)")
         }
     }
 }

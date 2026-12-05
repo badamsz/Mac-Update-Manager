@@ -44,7 +44,8 @@ final class PlannerTests: XCTestCase {
         XCTAssertEqual(spec.edSignature, "SIG=")
         XCTAssertEqual(spec.edPublicKey, "PUBKEY=")
         XCTAssertEqual(spec.kind, .zip)
-        XCTAssertEqual(spec.verification, "Sparkle signature")
+        XCTAssertEqual(spec.verification, .sparkleSignature)
+        XCTAssertEqual(spec.verification.description, "Sparkle signature")
         XCTAssertEqual(plan.adoptCask, "netnewswire")
     }
 

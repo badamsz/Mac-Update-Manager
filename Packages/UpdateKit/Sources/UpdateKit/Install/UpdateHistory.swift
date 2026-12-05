@@ -22,14 +22,36 @@ public struct HistoryEntry: Codable, Sendable, Hashable, Identifiable {
     /// The Homebrew cask this update adopted the app into; Restore removes
     /// that record again so Homebrew doesn't claim the older version.
     public var adoptedCask: String?
-    /// An uninstall rather than an update; Restore puts the app back.
-    public var isUninstall: Bool?
+    /// What happened.
+    public enum Kind: String, Codable, Sendable {
+        case appUpdate, formulaUpgrade, uninstall
+    }
+
+    private var storedKind: Kind?
+    /// Read from history written before `kind` existed.
+    private var isUninstall: Bool?
+
+    public var kind: Kind {
+        get {
+            if let storedKind { return storedKind }
+            if isUninstall == true { return .uninstall }
+            return appPath.hasPrefix("brew:") ? .formulaUpgrade : .appUpdate
+        }
+        set { storedKind = newValue; isUninstall = nil }
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, date, appName, bundleIdentifier, appPath, fromVersion, toVersion, method, trashedPath, restored, notes,
+             previousPath, adoptedCask, isUninstall
+        case storedKind = "kind"
+    }
 
     public static let uninstalled = "Uninstalled"
 
-    public init(id: UUID = UUID(), date: Date = Date(), appName: String, bundleIdentifier: String?, appPath: String,
-                fromVersion: String, toVersion: String, method: String, trashedPath: String? = nil,
+    public init(id: UUID = UUID(), date: Date = Date(), kind: Kind = .appUpdate, appName: String, bundleIdentifier: String?,
+                appPath: String, fromVersion: String, toVersion: String, method: String, trashedPath: String? = nil,
                 restored: Bool = false, notes: [String] = []) {
+        self.storedKind = kind
         self.id = id
         self.date = date
         self.appName = appName
@@ -41,6 +63,13 @@ public struct HistoryEntry: Codable, Sendable, Hashable, Identifiable {
         self.trashedPath = trashedPath
         self.restored = restored
         self.notes = notes
+    }
+
+    /// A Homebrew formula upgrade (not restorable).
+    public static func formulaUpgrade(_ tool: CLIToolResult) -> HistoryEntry {
+        HistoryEntry(kind: .formulaUpgrade, appName: tool.name, bundleIdentifier: nil, appPath: tool.name,
+                     fromVersion: tool.installedVersion, toVersion: tool.latestVersion,
+                     method: "brew upgrade --formula \(tool.name)")
     }
 
     /// The previous version is still in the Trash and can be put back.
@@ -64,17 +93,33 @@ public struct UpdateHistory: Codable, Sendable {
 
     public static func load(from url: URL = defaultURL) -> UpdateHistory {
         guard let data = try? Data(contentsOf: url) else { return UpdateHistory() }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode(UpdateHistory.self, from: data)) ?? UpdateHistory()
+        do {
+            return try JSONCoding.decoder().decode(UpdateHistory.self, from: data)
+        } catch {
+            Log.storage.error("Couldn't read \(url.path): \(error)")
+            return UpdateHistory()
+        }
     }
 
     public func save(to url: URL = defaultURL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        try encoder.encode(self).write(to: url, options: .atomic)
+        try JSONCoding.encoder().encode(self).write(to: url, options: .atomic)
+    }
+
+    /// Records one entry in the file at `url` (load, add, save); a failure
+    /// to save is logged, never fatal to the update itself.
+    public static func append(_ entry: HistoryEntry, at url: URL = defaultURL) {
+        var history = load(from: url)
+        history.record(entry)
+        do { try history.save(to: url) } catch { Log.storage.error("Couldn't save history: \(error)") }
+    }
+
+    /// Marks an entry as restored in the file at `url`.
+    public static func markRestored(_ id: UUID, at url: URL = defaultURL) {
+        var history = load(from: url)
+        guard let i = history.entries.firstIndex(where: { $0.id == id }) else { return }
+        history.entries[i].restored = true
+        do { try history.save(to: url) } catch { Log.storage.error("Couldn't save history: \(error)") }
     }
 
     /// Adds an entry and keeps the newest 200.

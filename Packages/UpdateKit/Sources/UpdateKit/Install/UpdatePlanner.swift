@@ -15,7 +15,7 @@ public struct UpdatePlanner: Sendable {
     public var installedCasks: Set<String>
     public var homebrewAvailable: Bool
 
-    public init(installedCasks: Set<String> = [], homebrewAvailable: Bool = HomebrewFormulae.findBrew() != nil) {
+    public init(installedCasks: Set<String> = [], homebrewAvailable: Bool = Homebrew.locate() != nil) {
         self.installedCasks = installedCasks
         self.homebrewAvailable = homebrewAvailable
     }

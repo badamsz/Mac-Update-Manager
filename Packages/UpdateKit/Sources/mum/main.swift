@@ -81,16 +81,26 @@ while !arguments.isEmpty {
     case "-h", "--help": print(usage); exit(0)
     case _ where !arg.hasPrefix("-"): positional.append(arg)
     default:
-        FileHandle.standardError.write(Data("mum: unknown option \(arg)\n".utf8))
-        exit(2)
+        fail("unknown option \(arg)")
     }
 }
 
 func printJSON<T: Encodable>(_ value: T) {
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    encoder.dateEncodingStrategy = .iso8601
-    if let data = try? encoder.encode(value) { print(String(decoding: data, as: UTF8.self)) }
+    do {
+        print(String(decoding: try JSONCoding.encoder().encode(value), as: UTF8.self))
+    } catch {
+        fail("couldn't write JSON: \(error.localizedDescription)", code: 1)
+    }
+}
+
+/// Prints "mum: <message>" to standard error and exits.
+func fail(_ message: String, code: Int32 = 2) -> Never {
+    FileHandle.standardError.write(Data("mum: \(message)\n".utf8))
+    exit(code)
+}
+
+func savePreferences(_ preferences: Preferences) {
+    do { try preferences.save() } catch { fail("couldn't save \(Preferences.defaultURL.path): \(error.localizedDescription)", code: 1) }
 }
 
 func table(_ rows: [[String]]) {
@@ -126,29 +136,24 @@ case "scan":
 
 case "check", "update":
     if command == "update", positional.isEmpty, !showAll {
-        FileHandle.standardError.write(Data("mum: name the apps to update, or pass --all\n".utf8))
-        exit(2)
+        fail("name the apps to update, or pass --all")
     }
     if command == "check", !positional.isEmpty { print(usage); exit(2) }
     if command == "update", let resultsFile {
         do {
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            let saved = try decoder.decode(CheckRun.self, from: Data(contentsOf: URL(fileURLWithPath: resultsFile)))
+            let saved = try JSONCoding.decoder().decode(CheckRun.self, from: Data(contentsOf: URL(fileURLWithPath: resultsFile)))
             await update(saved, inventory: Inventory(apps: saved.results.map(\.app)))
             exit(0)
         } catch {
-            FileHandle.standardError.write(Data("mum: cannot read \(resultsFile): \(error)\n".utf8))
-            exit(1)
+            fail("cannot read \(resultsFile): \(error)", code: 1)
         }
     }
     let inventory: Inventory
     if let inventoryFile {
         do {
-            inventory = try JSONDecoder().decode(Inventory.self, from: Data(contentsOf: URL(fileURLWithPath: inventoryFile)))
+            inventory = try JSONCoding.decoder().decode(Inventory.self, from: Data(contentsOf: URL(fileURLWithPath: inventoryFile)))
         } catch {
-            FileHandle.standardError.write(Data("mum: cannot read \(inventoryFile): \(error.localizedDescription)\n".utf8))
-            exit(1)
+            fail("cannot read \(inventoryFile): \(error.localizedDescription)", code: 1)
         }
     } else {
         inventory = scanner.scan()
@@ -157,12 +162,11 @@ case "check", "update":
     do {
         preferences = try Preferences.load()
     } catch {
-        FileHandle.standardError.write(Data("mum: cannot read \(Preferences.defaultURL.path): \(error.localizedDescription)\n".utf8))
-        exit(1)
+        fail("cannot read \(Preferences.defaultURL.path): \(error.localizedDescription)", code: 1)
     }
     let run = await UpdateChecker.standard(preferences: preferences).check(inventory)
     var pruned = preferences
-    if pruned.prune(using: run.results) { try? pruned.save() }
+    if pruned.prune(using: run.results) { savePreferences(pruned) }
     if command == "update" {
         await update(run, inventory: inventory)
         exit(0)
@@ -208,36 +212,30 @@ case "restore":
     #if os(macOS)
     let history = UpdateHistory.load()
     guard let n = positional.first.flatMap(Int.init), (1...history.entries.count).contains(n) else {
-        FileHandle.standardError.write(Data("mum: give the number of an update from `mum history`\n".utf8))
-        exit(2)
+        fail("give the number of an update from `mum history`")
     }
     let entry = history.entries[n - 1]
     do {
         print(try await UpdateEngine().restore(entry))
     } catch {
-        FileHandle.standardError.write(Data("mum: \(error.localizedDescription)\n".utf8))
-        exit(1)
+        fail("\(error.localizedDescription)", code: 1)
     }
     #else
-    FileHandle.standardError.write(Data("mum: restoring needs macOS\n".utf8))
-    exit(1)
+    fail("restoring needs macOS", code: 1)
     #endif
 
 case "ignore", "unignore":
     guard let query = positional.first else {
-        FileHandle.standardError.write(Data("mum: name the app\n".utf8))
-        exit(2)
+        fail("name the app")
     }
     let apps = scanner.scan().apps.filter { matches($0, query) }
     guard !apps.isEmpty else {
-        FileHandle.standardError.write(Data("mum: no installed app called \(query)\n".utf8))
-        exit(2)
+        fail("no installed app called \(query)")
     }
     var until: Date?
     if let ignoreFor {
         guard let date = IgnoreDuration.parse(ignoreFor) else {
-            FileHandle.standardError.write(Data("mum: --for takes a duration like 12h, 7d, 2w or 3m\n".utf8))
-            exit(2)
+            fail("--for takes a duration like 12h, 7d, 2w or 3m")
         }
         until = date
     }
@@ -265,8 +263,7 @@ case "ignore", "unignore":
         prefs[app] = pref
     }
     do { try prefs.save() } catch {
-        FileHandle.standardError.write(Data("mum: \(error.localizedDescription)\n".utf8))
-        exit(1)
+        fail("\(error.localizedDescription)", code: 1)
     }
 
 case "github-token":
@@ -279,8 +276,7 @@ case "github-token":
             try GitHubToken.save(entered.trimmingCharacters(in: .whitespaces))
             print("Saved in the Keychain." + (status.login.map { " Signed in as \($0)." } ?? "") + " \(status.remaining) of \(status.limit) API requests left this hour.")
         } catch {
-            FileHandle.standardError.write(Data("mum: \(error.localizedDescription)\n".utf8))
-            exit(1)
+            fail("\(error.localizedDescription)", code: 1)
         }
     case "remove":
         GitHubToken.delete()
@@ -294,8 +290,7 @@ case "github-token":
             let status = try await GitHubToken.verify(token)
             print("Token works." + (status.login.map { " Signed in as \($0)." } ?? "") + " \(status.remaining) of \(status.limit) API requests left this hour.")
         } catch {
-            FileHandle.standardError.write(Data("mum: \(error.localizedDescription)\n".utf8))
-            exit(1)
+            fail("\(error.localizedDescription)", code: 1)
         }
     }
 
@@ -310,8 +305,7 @@ case "macos":
         table(rows)
         print("\nInstall these from System Settings › General › Software Update.")
     } catch {
-        FileHandle.standardError.write(Data("mum: \(error.localizedDescription)\n".utf8))
-        exit(1)
+        fail("\(error.localizedDescription)", code: 1)
     }
 
 case "permissions":
@@ -331,8 +325,7 @@ case "permissions":
 case "brew" where positional.first == "uninstall":
     let names = Array(positional.dropFirst())
     guard !names.isEmpty else {
-        FileHandle.standardError.write(Data("mum: name the formulae to uninstall\n".utf8))
-        exit(2)
+        fail("name the formulae to uninstall")
     }
     if !assumeYes {
         print("Uninstall \(names.joined(separator: ", ")) with Homebrew? [y/N] ", terminator: "")
@@ -341,7 +334,7 @@ case "brew" where positional.first == "uninstall":
     var failures = 0
     for name in names {
         do {
-            try await HomebrewFormulae().uninstall(name)
+            try await Homebrew().uninstall(formula: name)
             print("\(name): uninstalled.")
         } catch {
             failures += 1
@@ -353,20 +346,17 @@ case "brew" where positional.first == "uninstall":
 case "uninstall":
     #if os(macOS)
     guard let query = positional.first else {
-        FileHandle.standardError.write(Data("mum: name the app to uninstall\n".utf8))
-        exit(2)
+        fail("name the app to uninstall")
     }
     let inventory = scanner.scan()
     let found = inventory.apps.filter { matches($0, query) }
     guard found.count == 1, let app = found.first else {
         let message = found.isEmpty ? "no installed app called \(query)"
             : "several apps match \(query): " + found.map(\.path).joined(separator: ", ") + " — use the bundle ID"
-        FileHandle.standardError.write(Data("mum: \(message)\n".utf8))
-        exit(2)
+        fail("\(message)")
     }
     if app.isAppleSystemApp {
-        FileHandle.standardError.write(Data("mum: \(app.name) is part of macOS\n".utf8))
-        exit(2)
+        fail("\(app.name) is part of macOS")
     }
     let uninstaller = Uninstaller()
     let plan = await uninstaller.plan(for: app, cask: nil, installedCasks: inventory.installedCaskTokens)
@@ -396,8 +386,7 @@ case "uninstall":
         let outcome = try await uninstaller.uninstall(plan, removing: removeData ? plan.leftovers : [])
         print(outcome.message)
     } catch {
-        FileHandle.standardError.write(Data("mum: \(error.localizedDescription)\n".utf8))
-        exit(1)
+        fail("\(error.localizedDescription)", code: 1)
     }
     #else
     print("Uninstalling needs macOS.")
@@ -405,8 +394,8 @@ case "uninstall":
 
 case "brew" where positional.first == "upgrade":
     do {
-        let formulae = HomebrewFormulae()
-        let tools = try await formulae.installed()
+        let homebrew = Homebrew()
+        let tools = try await homebrew.installedFormulae()
         let names = showAll
             ? tools.filter { $0.isOutdated && !$0.isPinned }.map(\.name)
             : Array(positional.dropFirst())
@@ -414,9 +403,8 @@ case "brew" where positional.first == "upgrade":
             print(showAll ? "Every formula is up to date." : "name the formulae to upgrade, or pass --all")
             exit(showAll ? 0 : 2)
         }
-        if let bad = names.first(where: { !HomebrewFormulae.isValidName($0) }) {
-            FileHandle.standardError.write(Data("mum: invalid formula name \(bad)\n".utf8))
-            exit(2)
+        if let bad = names.first(where: { !Homebrew.isValidName($0) }) {
+            fail("invalid formula name \(bad)")
         }
         var rows = [["Formula", "Installed", "Latest"]]
         for name in names {
@@ -430,31 +418,22 @@ case "brew" where positional.first == "upgrade":
             guard let answer = readLine(), ["y", "yes"].contains(answer.lowercased()) else { print("Nothing upgraded."); exit(0) }
         }
         // Run brew in the foreground so its progress shows.
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: formulae.brewPath!)
-        process.arguments = ["upgrade", "--formula"] + names
-        process.environment = ProcessInfo.processInfo.environment.merging(HomebrewFormulae.quietBrew) { $1 }
-        try process.run()
-        process.waitUntilExit()
-        if process.terminationStatus == 0 {
-            var history = UpdateHistory.load()
-            for name in names {
-                let t = tools.first { $0.name == name }
-                history.record(HistoryEntry(appName: name, bundleIdentifier: nil, appPath: "brew:\(name)",
-                                            fromVersion: t?.installedVersion ?? "?", toVersion: t?.latestVersion ?? "?",
-                                            method: "brew upgrade --formula \(name)"))
+        guard let brew = homebrew.path else { fail(Homebrew.Failure.notInstalled.localizedDescription, code: 1) }
+        let status = try ProcessRunner.runAttached(brew, try homebrew.upgradeArguments(formulae: names),
+                                                   environment: Homebrew.changingEnvironment)
+        if status == 0 {
+            for tool in tools where names.contains(tool.name) {
+                UpdateHistory.append(.formulaUpgrade(tool))
             }
-            try? history.save()
         }
-        exit(process.terminationStatus)
+        exit(status)
     } catch {
-        FileHandle.standardError.write(Data("mum: \(error.localizedDescription)\n".utf8))
-        exit(1)
+        fail("\(error.localizedDescription)", code: 1)
     }
 
 case "brew":
     do {
-        let tools = try await HomebrewFormulae().installed()
+        let tools = try await Homebrew().installedFormulae()
         if json { printJSON(tools); exit(0) }
         let outdated = tools.filter(\.isOutdated)
         var rows = [["Formula", "Installed", "Latest", "Pinned"]]
@@ -462,8 +441,7 @@ case "brew":
         table(rows)
         print("\n\(outdated.count) of \(tools.count) formulae outdated")
     } catch {
-        FileHandle.standardError.write(Data("mum: \(error.localizedDescription)\n".utf8))
-        exit(1)
+        fail("\(error.localizedDescription)", code: 1)
     }
 
 default:
@@ -486,8 +464,7 @@ nonisolated func matches(_ app: InstalledApp, _ query: String) -> Bool {
         for query in positional {
             let found = results.filter { matches($0.app, query) }
             if found.isEmpty {
-                FileHandle.standardError.write(Data("mum: no installed app called \(query)\n".utf8))
-                exit(2)
+                fail("no installed app called \(query)")
             }
             for r in found {
                 if r.status != .updateAvailable {
@@ -534,7 +511,7 @@ nonisolated func matches(_ app: InstalledApp, _ query: String) -> Bool {
         case "y", "yes": return .allowOnce
         case "a", "always":
             prefs[mismatch.app].trustedPackageSigners.insert(mismatch.signerTeam)
-            try? prefs.save()
+            savePreferences(prefs)
             return .allowAlways
         default: return .deny
         }

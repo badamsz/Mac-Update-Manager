@@ -48,7 +48,7 @@ public struct MacOSUpdate: Codable, Sendable, Hashable, Identifiable {
     public static func fetch(timeout: TimeInterval = 240) async throws -> [MacOSUpdate] {
         let tool = "/usr/sbin/softwareupdate"
         guard FileManager.default.isExecutableFile(atPath: tool) else { return [] }
-        let data = try await HomebrewFormulae.run(tool, ["--list"], timeout: timeout)
+        let data = try await ProcessRunner.run(tool, ["--list"], timeout: timeout)
         return parse(String(decoding: data, as: UTF8.self))
     }
 }

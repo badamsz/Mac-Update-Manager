@@ -135,11 +135,11 @@ final class AppModel {
         await check(keepFinished: true)
         settings.lastBackgroundCheck = Date()
         if reason == .launch, appManagement == nil { await checkAppManagement() }
-        if let list = try? await MacOSUpdate.fetch() { macOSUpdates = list }
+        await refreshMacOSUpdates()
 
         let fresh = NotificationPlanner.newUpdates(in: results, preferences: preferences, alreadyNotified: settings.notifiedKeys)
         let freshFormulae = tools.filter {
-            $0.isOutdated && !$0.isPinned && !settings.notifiedKeys.contains("brew:\($0.name)@\($0.latestVersion)")
+            $0.isOutdated && !$0.isPinned && !settings.notifiedKeys.contains(NotificationPlanner.key($0))
         }
         if let notice = NotificationPlanner.notice(for: fresh, formulae: freshFormulae) {
             if NSApp.isActive {
@@ -177,7 +177,11 @@ final class AppModel {
     }
 
     func refreshMacOSUpdates() async {
-        if let list = try? await MacOSUpdate.fetch() { macOSUpdates = list }
+        do {
+            macOSUpdates = try await MacOSUpdate.fetch()
+        } catch {
+            Log.background.error("softwareupdate --list failed: \(error.localizedDescription)")
+        }
     }
 
     // MARK: Windows and the Dock
@@ -337,7 +341,7 @@ final class AppModel {
         toolStates[tool.name] = .running(.removing)
         Task {
             do {
-                try await HomebrewFormulae().uninstall(tool.name)
+                try await Homebrew().uninstall(formula: tool.name)
                 toolStates[tool.name] = nil
                 tools.removeAll { $0.name == tool.name }
             } catch {
@@ -363,23 +367,19 @@ final class AppModel {
         for tool in queue { toolStates[tool.name] = .queued }
         Task {
             isUpgradingTools = true
-            let formulae = HomebrewFormulae()
-            var history = UpdateHistory.load()
+            let homebrew = Homebrew()
             for tool in queue {
                 toolStates[tool.name] = .running(.runningHomebrew)
                 do {
-                    try await formulae.upgrade([tool.name])
+                    try await homebrew.upgrade(formulae: [tool.name])
                     toolStates[tool.name] = .done("Upgraded to \(tool.latestVersion) with Homebrew.")
-                    history.record(HistoryEntry(appName: tool.name, bundleIdentifier: nil, appPath: "brew:\(tool.name)",
-                                                fromVersion: tool.installedVersion, toVersion: tool.latestVersion,
-                                                method: "brew upgrade --formula \(tool.name)"))
+                    UpdateHistory.append(.formulaUpgrade(tool))
                 } catch {
                     toolStates[tool.name] = .failed(error.localizedDescription)
                 }
             }
-            try? history.save()
             self.history = UpdateHistory.load()
-            if let list = try? await formulae.installed() { tools = list }
+            if let list = try? await homebrew.installedFormulae() { tools = list }
             isUpgradingTools = false
         }
     }
@@ -441,13 +441,13 @@ final class AppModel {
             return (await UpdateChecker.standard(preferences: prefs).check(inventory), inventory.installedCaskTokens)
         }
         let toolsTask = Task.detached(priority: .utility) { () -> Result<[CLIToolResult], Error> in
-            do { return .success(try await HomebrewFormulae().installed()) } catch { return .failure(error) }
+            do { return .success(try await Homebrew().installedFormulae()) } catch { return .failure(error) }
         }
 
         (run, installedCasks) = await appsTask.value
         // Ignores and skips that are over (date passed, newer release out).
         if preferences.prune(using: results) {
-            try? preferences.save()
+            savePreferences()
         }
         switch await toolsTask.value {
         case let .success(list):
@@ -533,16 +533,22 @@ final class AppModel {
     /// Decisions that only reweigh what is already known (ignore, confirm,
     /// reject) apply at once; ones that change where to look (channels,
     /// mappings) run a new check.
-    private func update(_ app: InstalledApp, recheck: Bool, _ change: (inout AppPreference) -> Void) {
-        var pref = preferences[app]
-        change(&pref)
-        preferences[app] = pref
+    /// Saves preferences; a failure shows under the list and is logged.
+    private func savePreferences() {
         do {
             try preferences.save()
             preferencesError = nil
         } catch {
             preferencesError = "Could not save preferences: \(error.localizedDescription)"
+            Log.storage.error("Couldn't save preferences: \(error)")
         }
+    }
+
+    private func update(_ app: InstalledApp, recheck: Bool, _ change: (inout AppPreference) -> Void) {
+        var pref = preferences[app]
+        change(&pref)
+        preferences[app] = pref
+        savePreferences()
         if recheck {
             Task { await check() }
         } else {

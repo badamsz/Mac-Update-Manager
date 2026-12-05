@@ -36,6 +36,10 @@ public enum NotificationPlanner {
         "\(result.app.id)@\(result.availableVersion ?? "")"
     }
 
+    public static func key(_ formula: CLIToolResult) -> String {
+        "brew:\(formula.name)@\(formula.latestVersion)"
+    }
+
     public static func newUpdates(in results: [AppCheckResult], preferences: Preferences,
                                   alreadyNotified: Set<String>) -> [AppCheckResult] {
         results.filter { result in
@@ -59,7 +63,7 @@ public enum NotificationPlanner {
         let names = updates.map { "\($0.app.name) \($0.availableVersion ?? "")" } + outdatedFormulae.map { "\($0.name) \($0.latestVersion)" }
         let shown = names.prefix(4).joined(separator: ", ")
         let body = names.count > 4 ? "\(shown) and \(names.count - 4) more" : shown
-        return UpdateNotice(title: title, body: body, keys: updates.map(key) + outdatedFormulae.map { "brew:\($0.name)@\($0.latestVersion)" })
+        return UpdateNotice(title: title, body: body, keys: updates.map(key) + outdatedFormulae.map { key($0) })
     }
 }
 

@@ -105,7 +105,7 @@ public struct WingetProvider: UpdateProvider {
         let input = FileManager.default.temporaryDirectory.appendingPathComponent("mum-winget-\(UUID().uuidString).json")
         try JSONEncoder().encode(apps.map { Query(key: $0.id, name: $0.name) }).write(to: input)
         defer { try? FileManager.default.removeItem(at: input) }
-        let data = try await HomebrewFormulae.run(helper.path, ["lookup", "--input", input.path, "--details", "--limit", "3"],
+        let data = try await ProcessRunner.run(helper.path, ["lookup", "--input", input.path, "--details", "--limit", "3"],
                                                   environment: ["WINGET_GO_BACKEND": "portable"], timeout: timeout)
         return try JSONDecoder().decode(Output.self, from: data)
     }

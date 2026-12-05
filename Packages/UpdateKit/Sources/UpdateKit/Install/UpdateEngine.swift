@@ -83,7 +83,7 @@ public struct UpdateEngine: Sendable {
     public var historyURL: URL
     public var privileged: any PrivilegedRunner
     public var fetcher: any HTTPFetching
-    public var brewPath: String?
+    public var homebrew: Homebrew
     public var masPath: String?
     /// How long to wait for a running app to quit.
     public var quitTimeout: TimeInterval
@@ -96,8 +96,8 @@ public struct UpdateEngine: Sendable {
         historyURL: URL = UpdateHistory.defaultURL,
         privileged: any PrivilegedRunner = AppleScriptPrivilegedRunner(),
         fetcher: any HTTPFetching = URLSessionFetcher(),
-        brewPath: String? = HomebrewFormulae.findBrew(),
-        masPath: String? = ["/opt/homebrew/bin/mas", "/usr/local/bin/mas"].first { FileManager.default.isExecutableFile(atPath: $0) },
+        homebrew: Homebrew = Homebrew(),
+        masPath: String? = ProcessRunner.find("mas"),
         quitTimeout: TimeInterval = 20,
         confirmSigner: (@Sendable (SignerMismatch) async -> SignerDecision)? = nil
     ) {
@@ -106,7 +106,7 @@ public struct UpdateEngine: Sendable {
         self.historyURL = historyURL
         self.privileged = privileged
         self.fetcher = fetcher
-        self.brewPath = brewPath
+        self.homebrew = homebrew
         self.masPath = masPath
         self.quitTimeout = quitTimeout
     }
@@ -134,9 +134,7 @@ public struct UpdateEngine: Sendable {
         case let .download(spec):
             outcome = try await downloadAndInstall(plan, spec: spec, progress: progress)
         }
-        var history = UpdateHistory.load(from: historyURL)
-        history.record(outcome.entry)
-        try? history.save(to: historyURL)
+        UpdateHistory.append(outcome.entry, at: historyURL)
         progress(.done)
         return outcome
     }
@@ -160,34 +158,28 @@ public struct UpdateEngine: Sendable {
     }
 
     private func brewUpgrade(_ plan: UpdatePlan, token: String) async throws -> InstallOutcome {
-        guard let brewPath else { throw InstallError.needsManual("Homebrew is not installed.") }
-        let env = HomebrewFormulae.changingBrew
-        func brew(_ verb: String) async throws {
+        guard homebrew.isInstalled else { throw InstallError.needsManual("Homebrew is not installed.") }
+        func brew(_ verb: String, _ action: () async throws -> Void) async throws {
             do {
-                _ = try await run(brewPath, [verb, "--cask", token], environment: env, timeout: 1800)
-            } catch {
-                let text = error.localizedDescription
-                if text.contains("sudo") || text.contains("password") {
-                    throw InstallError.commandFailed("Homebrew needs an administrator password for \(token). Run `brew \(verb) --cask \(token)` in Terminal.")
-                }
-                throw error
+                try await action()
+            } catch let failure as Homebrew.Failure where failure.needsPassword {
+                throw InstallError.commandFailed("Homebrew needs an administrator password for \(token). Run `brew \(verb) --cask \(token)` in Terminal.")
             }
         }
-        try await brew("upgrade")
+        try await brew("upgrade") { try await homebrew.upgrade(cask: token) }
         guard Self.unchanged(plan.app) else {
             return InstallOutcome(entry: entry(plan, method: "brew upgrade --cask \(token)"), message: "Updated with Homebrew.")
         }
 
         // Homebrew already lists the new version but the app on disk is the
         // old one (restored, or replaced by hand), so `upgrade` did nothing.
-        try await brew("reinstall")
+        try await brew("reinstall") { try await homebrew.reinstall(cask: token) }
         var notes = ["Homebrew already listed the new version, so it was reinstalled."]
         var trashed: String?
         if Self.unchanged(plan.app) {
             // Homebrew installed under another name; the old copy is stale.
-            var result: NSURL?
-            if (try? FileManager.default.trashItem(at: URL(fileURLWithPath: plan.app.path), resultingItemURL: &result)) != nil {
-                trashed = (result as URL?)?.path
+            if let moved = try? Trash.move(URL(fileURLWithPath: plan.app.path)) {
+                trashed = moved?.path
                 notes.append("The old copy at \(plan.app.path) is in the Trash.")
             } else {
                 notes.append("The old copy at \(plan.app.path) is still there; delete it once you've checked the new one.")
@@ -260,10 +252,10 @@ public struct UpdateEngine: Sendable {
 
         var notes: [String] = []
         var adopted: String?
-        if let token = plan.adoptCask, let brewPath {
+        if let token = plan.adoptCask, homebrew.isInstalled {
             progress(.adopting)
             do {
-                _ = try await run(brewPath, ["install", "--cask", "--adopt", token], environment: HomebrewFormulae.changingBrew, timeout: 900)
+                try await homebrew.adopt(cask: token)
                 adopted = token
                 notes.append("Adopted into Homebrew as \(token).")
             } catch {
@@ -381,7 +373,7 @@ public struct UpdateEngine: Sendable {
         try CodeSignature.validate(newApp)
         if let team = app.teamIdentifier {
             guard new.teamIdentifier == team else { throw VerificationError.wrongTeam(expected: team, found: new.teamIdentifier) }
-        } else if spec.verification == "code signature only" {
+        } else if !spec.verification.hasPublishedCheck {
             throw VerificationError.unverifiable
         }
         // Newer by version, or by build when the version is unchanged.
@@ -432,30 +424,27 @@ public struct UpdateEngine: Sendable {
     }
 
     private func swap(_ app: InstalledApp, with newApp: URL, to destinationPath: String) async throws -> String? {
-        let fm = FileManager.default
         let destination = URL(fileURLWithPath: destinationPath)
         let original = URL(fileURLWithPath: app.path)
-        var trashedURL: NSURL?
+        let trashed: URL?
         do {
-            try fm.trashItem(at: original, resultingItemURL: &trashedURL)
+            trashed = try Trash.move(original)
         } catch {
             return try await privilegedSwap(app, with: newApp, to: destinationPath)
         }
         do {
-            try fm.moveItem(at: newApp, to: destination)
+            try FileManager.default.moveItem(at: newApp, to: destination)
         } catch {
-            if let back = trashedURL as URL? { try? fm.moveItem(at: back, to: original) }
+            if let trashed { try? FileManager.default.moveItem(at: trashed, to: original) }
             throw InstallError.swapFailed(error.localizedDescription)
         }
-        return (trashedURL as URL?)?.path
+        return trashed?.path
     }
 
     private func privilegedSwap(_ app: InstalledApp, with newApp: URL, to destination: String) async throws -> String {
-        let trash = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash", isDirectory: true)
-        let stamp = Int(Date().timeIntervalSince1970)
-        let base = (app.fileName as NSString).deletingPathExtension
-        let trashed = trash.appendingPathComponent("\(base) \(app.displayVersion ?? "old") \(stamp).app").path
-        func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        // One prompt, and the old bundle goes back if the copy fails.
+        let trashed = Trash.uniqueURL(for: app.fileName, label: app.displayVersion ?? "old").path
+        let q = Shell.quote
         let command = "/bin/mv \(q(app.path)) \(q(trashed)) && (/usr/bin/ditto \(q(newApp.path)) \(q(destination)) || /bin/mv \(q(trashed)) \(q(app.path)))"
         try await privileged.run(command, prompt: "Mac Update Manager needs your password to update \(app.name).")
         guard FileManager.default.fileExists(atPath: destination) else { throw InstallError.swapFailed("the app is missing after the move") }
@@ -474,7 +463,7 @@ public struct UpdateEngine: Sendable {
         if let team = plan.app.teamIdentifier, !output.contains("(\(team))") {
             let signer = Self.packageSigner(output)
             guard let signer, let signerTeam = Self.teamID(in: signer), signer.hasPrefix("Developer ID Installer:"),
-                  spec.verification != "code signature only", let confirmSigner,
+                  spec.verification.hasPublishedCheck, let confirmSigner,
                   await isNotarizedPackage(pkg)
             else { throw VerificationError.packageSigner(expected: team, signer: signer) }
             let mismatch = SignerMismatch(app: plan.app, appTeam: team, signer: signer, signerTeam: signerTeam,
@@ -529,20 +518,16 @@ public struct UpdateEngine: Sendable {
         let current = URL(fileURLWithPath: entry.appPath)
         let destination = URL(fileURLWithPath: entry.previousPath ?? entry.appPath)
         do {
-            if fm.fileExists(atPath: current.path) { try fm.trashItem(at: current, resultingItemURL: nil) }
+            if fm.fileExists(atPath: current.path) { try Trash.move(current) }
             try fm.moveItem(at: URL(fileURLWithPath: trashedPath), to: destination)
         } catch {
-            func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-            let aside = fm.homeDirectoryForCurrentUser.appendingPathComponent(".Trash/\(entry.appName) \(entry.toVersion) \(Int(Date().timeIntervalSince1970)).app").path
+            let q = Shell.quote
+            let aside = Trash.uniqueURL(for: entry.appName + ".app", label: entry.toVersion).path
             try await privileged.run("( [ ! -e \(q(entry.appPath)) ] || /bin/mv \(q(entry.appPath)) \(q(aside)) ) && /bin/mv \(q(trashedPath)) \(q(entry.previousPath ?? entry.appPath))",
                                      prompt: "Mac Update Manager needs your password to restore \(entry.appName).")
         }
-        var history = UpdateHistory.load(from: historyURL)
-        if let i = history.entries.firstIndex(where: { $0.id == entry.id }) {
-            history.entries[i].restored = true
-            try? history.save(to: historyURL)
-        }
-        var message = entry.isUninstall == true
+        UpdateHistory.markRestored(entry.id, at: historyURL)
+        var message = entry.kind == .uninstall
             ? "Put \(entry.appName) \(entry.fromVersion) back in place."
             : "Restored \(entry.appName) \(entry.fromVersion). Version \(entry.toVersion) is in the Trash."
         if let token = entry.adoptedCask {
@@ -555,15 +540,13 @@ public struct UpdateEngine: Sendable {
     /// moved to the Trash) without touching the app. `brew uninstall` would
     /// delete the app that was just put back.
     private func forgetCask(_ token: String) async -> String {
-        guard let brewPath,
-              let output = try? await run(brewPath, ["--caskroom"], environment: HomebrewFormulae.quietBrew, timeout: 60)
+        guard let caskroom = await homebrew.caskroom()
         else { return "Homebrew still lists \(token); run `brew uninstall --cask \(token)` only after moving the app aside." }
-        let caskroom = String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !caskroom.isEmpty, !token.contains("/"), !token.contains("..") else { return "" }
+        guard !token.contains("/"), !token.contains("..") else { return "" }
         let record = URL(fileURLWithPath: caskroom).appendingPathComponent(token, isDirectory: true)
         guard FileManager.default.fileExists(atPath: record.path) else { return "" }
         do {
-            try FileManager.default.trashItem(at: record, resultingItemURL: nil)
+            try Trash.move(record)
             return "Homebrew no longer manages it (its \(token) record is in the Trash)."
         } catch {
             return "Homebrew still lists \(token): \(error.localizedDescription)"
@@ -575,10 +558,9 @@ public struct UpdateEngine: Sendable {
     @discardableResult
     func run(_ tool: String, _ arguments: [String], environment: [String: String] = [:], timeout: TimeInterval = 600, input: Data? = nil) async throws -> Data {
         do {
-            return try await HomebrewFormulae.run(tool, arguments, environment: environment, timeout: timeout, input: input)
-        } catch let HomebrewFormulae.Failure.brewFailed(code, message) {
-            let name = (tool as NSString).lastPathComponent
-            throw InstallError.commandFailed("\(name) failed (\(code)): \(HomebrewFormulae.summarize(message))")
+            return try await ProcessRunner.run(tool, arguments, environment: environment, timeout: timeout, input: input)
+        } catch let ProcessRunner.Failure.exited(name, code, output) {
+            throw InstallError.commandFailed("\(name) failed (\(code)): \(ProcessRunner.summarize(output))")
         }
     }
 }

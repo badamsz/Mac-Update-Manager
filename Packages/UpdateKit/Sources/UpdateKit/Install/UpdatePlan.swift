@@ -46,12 +46,26 @@ public struct DownloadSpec: Codable, Sendable, Hashable {
     }
 
     /// What the download is checked with before the code signature.
-    public var verification: String {
-        if edSignature != nil, edPublicKey != nil { return "Sparkle signature" }
-        if sha512 != nil { return "SHA-512" }
-        if sha256 != nil { return "SHA-256" }
-        return "code signature only"
+    public var verification: Verification {
+        if edSignature != nil, edPublicKey != nil { return .sparkleSignature }
+        if sha512 != nil { return .sha512 }
+        if sha256 != nil { return .sha256 }
+        return .codeSignatureOnly
     }
+}
+
+/// How a download is checked before its code signature, strongest first.
+public enum Verification: String, Codable, Sendable, CustomStringConvertible {
+    case sparkleSignature = "Sparkle signature"
+    case sha512 = "SHA-512"
+    case sha256 = "SHA-256"
+    /// Nothing published to check the file against.
+    case codeSignatureOnly = "code signature only"
+
+    public var description: String { rawValue }
+
+    /// A published checksum or signature vouches for the file.
+    public var hasPublishedCheck: Bool { self != .codeSignatureOnly }
 }
 
 /// How an app will be updated.
@@ -72,7 +86,7 @@ public enum UpdateMethod: Codable, Sendable, Hashable {
         case .appStore: "Mac App Store"
         case let .homebrewCask(token): "brew upgrade --cask \(token)"
         case let .download(spec):
-            spec.verification == "code signature only"
+            !spec.verification.hasPublishedCheck
                 ? "Download from \(spec.source.displayName), checked by code signature and Team ID"
                 : "Download from \(spec.source.displayName), checked by \(spec.verification) and code signature"
         case let .githubRelease(repo, tag, _): "Download from GitHub release \(repo) \(tag), checked by code signature"
@@ -115,10 +129,10 @@ public struct SignerMismatch: Sendable {
     /// "Developer ID Installer: Name (TEAMID)".
     public var signer: String
     public var signerTeam: String
-    /// What else vouched for the download ("SHA-256", "Sparkle signature").
-    public var verification: String
+    /// What else vouched for the download.
+    public var verification: Verification
 
-    public init(app: InstalledApp, appTeam: String, signer: String, signerTeam: String, verification: String) {
+    public init(app: InstalledApp, appTeam: String, signer: String, signerTeam: String, verification: Verification) {
         self.app = app
         self.appTeam = appTeam
         self.signer = signer

@@ -142,6 +142,7 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
             "**\"Can't replace apps\"** — turn on App Management (see that topic), then reopen the app.",
             "**An update keeps coming back.** If the status said **Finish in Installer**, the update only counts once you've completed it there. If a new app *replaces* yours (RealVNC Viewer became RealVNC Connect), the list says so: installing the new app doesn't update the old one — switch to it from its web page, then uninstall or ignore the old app.",
             "**A wrong version is shown.** Choose **Not This App** on the source that's wrong, or set the right GitHub repository or Homebrew cask in the app's settings.",
+            "**Diagnostics:** Mac Update Manager logs problems it works around (a source it couldn't reach, a file it couldn't write) to the system log. In Console.app, search for the subsystem **com.badamsz.MacUpdateManager**.",
             "**Source problems** at the bottom of the sidebar lists sources that couldn't be reached during the last check. If GitHub shows up there with HTTP 403 or 429, add a GitHub token in **Settings › GitHub**: it raises GitHub's hourly limit and lets GitHub downloads be checked against their published SHA-256.",
         ]
         }

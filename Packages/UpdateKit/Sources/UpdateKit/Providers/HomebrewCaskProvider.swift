@@ -33,7 +33,8 @@ public struct HomebrewCaskProvider: UpdateProvider {
         }
 
         for app in inventory.apps where !app.isAppleSystemApp {
-            guard var (cask, strength) = match(app, in: catalog, installed: inventory.installedCaskTokens) else { continue }
+            guard let (cask, matched) = match(app, in: catalog, installed: inventory.installedCaskTokens) else { continue }
+            var strength = matched
             var replacement: String?
             if let id = app.bundleIdentifier, cask.isSuccessor(of: id, fileName: app.fileName) {
                 // A different app that replaces this one: a hint, never an

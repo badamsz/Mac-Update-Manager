@@ -147,13 +147,11 @@ public struct Preferences: Codable, Sendable {
     /// typo in a hand edit is reported instead of wiping the settings.
     public static func load(from url: URL = defaultURL) throws -> Preferences {
         guard FileManager.default.fileExists(atPath: url.path) else { return Preferences() }
-        return try JSONDecoder().decode(Preferences.self, from: Data(contentsOf: url))
+        return try JSONCoding.decoder().decode(Preferences.self, from: Data(contentsOf: url))
     }
 
     public func save(to url: URL = defaultURL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(self).write(to: url, options: .atomic)
+        try JSONCoding.encoder().encode(self).write(to: url, options: .atomic)
     }
 }

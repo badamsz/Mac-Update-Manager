@@ -88,10 +88,10 @@ final class HomebrewTests: XCTestCase {
 final class FormulaNameTests: XCTestCase {
     func testFormulaNames() {
         for ok in ["git", "node@22", "gcc", "libxml2", "user/tap/tool", "c++filt", "pkg-config", "python@3.13"] {
-            XCTAssertTrue(HomebrewFormulae.isValidName(ok), ok)
+            XCTAssertTrue(Homebrew.isValidName(ok), ok)
         }
         for bad in ["", "--force", "a b", "x;rm", "$(id)", "naïve"] {
-            XCTAssertFalse(HomebrewFormulae.isValidName(bad), bad)
+            XCTAssertFalse(Homebrew.isValidName(bad), bad)
         }
     }
 }

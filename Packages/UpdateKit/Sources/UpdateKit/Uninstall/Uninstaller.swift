@@ -89,8 +89,8 @@ public struct Uninstaller: Sendable {
 
         var notes: [String] = []
         var trashed: String?
-        if let cask = plan.cask, let brew = engine.brewPath {
-            _ = try await engine.run(brew, ["uninstall", "--cask", cask], environment: HomebrewFormulae.changingBrew, timeout: 900)
+        if let cask = plan.cask, engine.homebrew.isInstalled {
+            try await engine.homebrew.uninstall(cask: cask)
             notes.append("Removed with Homebrew (brew uninstall --cask \(cask)).")
         } else {
             trashed = try await trash(app)
@@ -101,9 +101,10 @@ public struct Uninstaller: Sendable {
         var failed: [String] = []
         for leftover in leftovers where FileManager.default.fileExists(atPath: leftover.path) {
             do {
-                try FileManager.default.trashItem(at: URL(fileURLWithPath: leftover.path), resultingItemURL: nil)
+                try Trash.move(URL(fileURLWithPath: leftover.path))
                 removed += 1
             } catch {
+                Log.install.error("Couldn't move \(leftover.path) to the Trash: \(error)")
                 failed.append(leftover.displayPath())
             }
         }
@@ -113,31 +114,20 @@ public struct Uninstaller: Sendable {
             notes.append("Installed by the package \(pkg); helpers it added may remain. Use the vendor's uninstaller if it has one.")
         }
 
-        var entry = HistoryEntry(appName: app.name, bundleIdentifier: app.bundleIdentifier, appPath: app.path,
+        let entry = HistoryEntry(kind: .uninstall, appName: app.name, bundleIdentifier: app.bundleIdentifier, appPath: app.path,
                                  fromVersion: app.displayVersion ?? "?", toVersion: HistoryEntry.uninstalled,
                                  method: plan.cask.map { "brew uninstall --cask \($0)" } ?? "Uninstalled (moved to the Trash)",
                                  trashedPath: trashed, notes: notes)
-        entry.isUninstall = true
-        var history = UpdateHistory.load(from: engine.historyURL)
-        history.record(entry)
-        try? history.save(to: engine.historyURL)
+        UpdateHistory.append(entry, at: engine.historyURL)
         return UninstallOutcome(entry: entry, message: "Uninstalled \(app.name). " + notes.joined(separator: " "))
     }
 
     /// The bundle to the Trash, with the administrator prompt when needed.
     private func trash(_ app: InstalledApp) async throws -> String? {
-        var result: NSURL?
         do {
-            try FileManager.default.trashItem(at: URL(fileURLWithPath: app.path), resultingItemURL: &result)
-            return (result as URL?)?.path
+            return try Trash.move(URL(fileURLWithPath: app.path))?.path
         } catch {
-            let trash = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash", isDirectory: true)
-            let base = (app.fileName as NSString).deletingPathExtension
-            let target = trash.appendingPathComponent("\(base) \(Int(Date().timeIntervalSince1970)).app").path
-            func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-            try await engine.privileged.run("/bin/mv \(q(app.path)) \(q(target))",
-                                            prompt: "Mac Update Manager needs your password to remove \(app.name).")
-            return target
+            return try await engine.privileged.moveToTrash(app.path, prompt: "Mac Update Manager needs your password to remove \(app.name).")
         }
     }
 }

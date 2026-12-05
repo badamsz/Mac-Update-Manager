@@ -74,13 +74,13 @@ final class UninstallTests: XCTestCase {
         You have disabled automatic updates and have not updated today.
         Do not report this issue until you've run `brew update` and tried again.
         """
-        XCTAssertEqual(HomebrewFormulae.summarize(message), "It seems there is already an App at '/Applications/Affinity.app'.")
-        XCTAssertEqual(HomebrewFormulae.summarize("just one line"), "just one line")
+        XCTAssertEqual(ProcessRunner.summarize(message), "It seems there is already an App at '/Applications/Affinity.app'.")
+        XCTAssertEqual(ProcessRunner.summarize("just one line"), "just one line")
     }
 
     func testOldHistoryStillLoads() throws {
         let json = #"{"entries":[{"id":"\#(UUID().uuidString)","date":0,"appName":"VLC","appPath":"/Applications/VLC.app","fromVersion":"1","toVersion":"2","method":"x","restored":false,"notes":[]}]}"#
         let history = try JSONDecoder().decode(UpdateHistory.self, from: Data(json.utf8))
-        XCTAssertNil(history.entries.first?.isUninstall)
+        XCTAssertEqual(history.entries.first?.kind, .appUpdate)
     }
 }

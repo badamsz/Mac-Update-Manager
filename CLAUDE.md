@@ -11,4 +11,5 @@ macOS app (SwiftUI) that finds and installs updates for installed apps and Homeb
 - Never weaken an install safety check (checksum/signature, code signature, Team ID, bundle ID, newer version, ask before quitting apps, old version to the Trash) without the user asking.
 - Don't hand-edit the generated Xcode project; change `project.yml`.
 - Before finishing: `swift build` and `swift test --package-path Packages/UpdateKit` must pass. The app target only builds on macOS, so push and check that CI (Tests and Release build) is green.
+- Add user-visible changes to `CHANGELOG.md` under **[Unreleased]**, written for people installing the app (one line per paragraph or bullet); it becomes the GitHub release notes and the in-app What's New.
 - Commit messages: a short summary line, then what changed and why.

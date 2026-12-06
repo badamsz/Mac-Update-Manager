@@ -18,6 +18,12 @@ final class SelfUpdateTests: XCTestCase {
         XCTAssertEqual(list[1].notes, "Self-update.")
     }
 
+    func testNotesDropTheDownloadBlock() {
+        let body = "Self-update.\r\n\r\n### Added\r\n\r\n- Thing\r\n\r\n### Download and install\r\n\r\n- [Download](https://example.com)"
+        XCTAssertEqual(SelfUpdate.notes(body), "Self-update.\n\n### Added\n\n- Thing")
+        XCTAssertEqual(SelfUpdate.notes("Just notes.\n"), "Just notes.")
+    }
+
     func testNewestRespectsChannelAndSkips() throws {
         let list = try releases()
         XCTAssertEqual(SelfUpdate.newest(in: list, than: "0.1.0", includePrereleases: false)?.version, "0.2.0")

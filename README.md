@@ -137,6 +137,7 @@ swift test --package-path Packages/UpdateKit
 
 - Every pull request and push to `main` produces an ad-hoc signed build, attached to the workflow run as an artifact.
 - A tag such as `v0.1.0` (or a manual run) signs with Developer ID and notarizes when the secrets below exist; a tag also publishes a GitHub Release. A tag with a hyphen (`v0.2.0-beta.1`) becomes a pre-release.
+- Release notes come from `CHANGELOG.md`: add changes under **[Unreleased]** as you go, and rename it to the version (`## [0.1.2] - <date>`) before tagging. The workflow publishes that section plus download links; without one it falls back to GitHub's generated notes. The app shows the same notes in **What's New…**.
 - Self-update reads those releases: keep the `MacUpdateManager-<version>.zip` asset name, and bump `MARKETING_VERSION` in `project.yml` with each release. The full tag version (with any `-beta.1`) is stored in Info.plist as `MUMReleaseVersion`.
 
 Secrets (Settings > Secrets and variables > Actions), the same ones KVM Console uses:

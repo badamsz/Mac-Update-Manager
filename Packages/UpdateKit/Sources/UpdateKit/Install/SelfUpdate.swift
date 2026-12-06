@@ -97,10 +97,18 @@ public enum SelfUpdate {
             }) else { return nil }
             let sha = asset.digest.flatMap { $0.hasPrefix("sha256:") ? String($0.dropFirst(7)) : nil }
             return Release(version: version, tag: release.tag_name, isPrerelease: release.prerelease == true,
-                           page: release.html_url, notes: release.body ?? "",
+                           page: release.html_url, notes: notes(release.body ?? ""),
                            publishedAt: release.published_at.flatMap(dates.date(from:)),
                            asset: asset.browser_download_url, sha256: sha)
         }
+    }
+
+    /// The release notes without the download block the release workflow
+    /// adds (`scripts/ci/release-notes.sh`), which means nothing in the app.
+    static func notes(_ body: String) -> String {
+        let text = body.replacingOccurrences(of: "\r\n", with: "\n")
+        let cut = text.range(of: "### Download and install").map { String(text[..<$0.lowerBound]) } ?? text
+        return cut.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// The newest release newer than `current`; pre-releases only when

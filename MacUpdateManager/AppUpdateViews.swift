@@ -22,9 +22,8 @@ struct AppUpdateSheet: View {
                     }
                 }
                 ScrollView {
-                    Text(Self.notes(release.notes))
+                    ReleaseNotesView(markdown: release.notes)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
                         .padding(10)
                 }
                 .frame(minHeight: 140, maxHeight: 280)
@@ -50,11 +49,49 @@ struct AppUpdateSheet: View {
         }
     }
 
-    /// Release notes are Markdown; headings and lists show as plain lines.
-    static func notes(_ markdown: String) -> AttributedString {
-        let text = markdown.isEmpty ? "No release notes." : markdown
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+}
+
+/// Release notes from CHANGELOG.md: `#` headings in bold, `- ` items as
+/// bullets, inline Markdown (bold, links, code) in each line.
+struct ReleaseNotesView: View {
+    let markdown: String
+
+    private enum Line: Hashable {
+        case heading(String), bullet(String), text(String)
+    }
+
+    private var lines: [Line] {
+        markdown.split(separator: "\n", omittingEmptySubsequences: true).compactMap { raw in
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty { return nil }
+            if line.hasPrefix("#") { return .heading(line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces)) }
+            if line.hasPrefix("- ") || line.hasPrefix("* ") { return .bullet(String(line.dropFirst(2))) }
+            return .text(line)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if lines.isEmpty { Text("No release notes.").foregroundStyle(.secondary) }
+            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                switch line {
+                case let .heading(text):
+                    Text(text).font(.headline).padding(.top, index == 0 ? 0 : 6)
+                case let .bullet(text):
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("•")
+                        Text(Self.inline(text))
+                    }
+                case let .text(text):
+                    Text(Self.inline(text))
+                }
+            }
+        }
+        .textSelection(.enabled)
+    }
+
+    static func inline(_ text: String) -> AttributedString {
+        (try? AttributedString(markdown: text)) ?? AttributedString(text)
     }
 }
 

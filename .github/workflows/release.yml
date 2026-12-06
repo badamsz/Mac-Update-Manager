@@ -187,6 +187,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            CHANGELOG.md
+            scripts/ci
       - uses: actions/download-artifact@v8
         with:
           name: MacUpdateManager-${{ needs.build.outputs.version }}
@@ -201,21 +206,22 @@ jobs:
           SIGNED: ${{ needs.build.outputs.signed }}
           NOTARIZED: ${{ needs.build.outputs.notarized }}
         run: |
-          {
-            if [[ "$NOTARIZED" == true ]]; then
-              echo "Signed with Developer ID and notarized by Apple. Open the .dmg and drag Mac Update Manager to Applications."
-            else
-              echo "**This build is not notarized.** macOS will block the first launch. Open it once, then go to System Settings > Privacy & Security and click **Open Anyway**."
-            fi
-          } > notes.md
+          # The tag's CHANGELOG.md section plus download links. Without a
+          # section, GitHub's list of commits is added instead.
+          generated=()
+          if ! scripts/ci/release-notes.sh "$VERSION" "$TAG" "$NOTARIZED" "$GITHUB_REPOSITORY" > notes.md; then
+            echo "::warning::CHANGELOG.md has no [$VERSION] section; using generated notes."
+            generated=(--generate-notes)
+          fi
           prerelease=()
           [[ "$VERSION" == *-* ]] && prerelease=(--prerelease)
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --notes-file notes.md
           else
             gh release create "$TAG" dist/* \
               --title "Mac Update Manager $VERSION" \
-              --notes-file notes.md --generate-notes \
+              --notes-file notes.md "${generated[@]}" \
               --verify-tag "${prerelease[@]}"
           fi

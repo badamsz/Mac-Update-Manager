@@ -191,7 +191,7 @@ The winget catalog is reached through [winget-go](https://github.com/badamsz/win
 
 - **Local:** `scripts/build-winget-go.sh`, `xcodegen generate`, build in Xcode. `Config/Local.xcconfig` (from the example) sets a signing identity; otherwise ad-hoc.
 - **Tests** (`.github/workflows/tests.yml`): `swift test` for UpdateKit on macOS and in a Linux `swift:6.2` container. Tests are offline (fixtures + `StubFetcher`).
-- **Release build** (`.github/workflows/release.yml`): every push builds an unsigned app artifact; tags `v*` and manual runs sign with Developer ID, notarize (`scripts/ci/package.sh`, which signs the helpers first) and, for tags, publish a GitHub Release (the zip is what self-update installs; the tag's full version goes into `MUMReleaseVersion`). Secrets are the same as KVM-Console's.
+- **Release build** (`.github/workflows/release.yml`): every push builds an unsigned app artifact; tags `v*` and manual runs sign with Developer ID, notarize (`scripts/ci/package.sh`, which signs the helpers first) and, for tags, publish a GitHub Release (the zip is what self-update installs; the tag's full version goes into `MUMReleaseVersion`). The release notes are the tag's `CHANGELOG.md` section plus download links, made by `scripts/ci/release-notes.sh` (GitHub's generated notes if the section is missing); re-running a tag's workflow refreshes them. `SelfUpdate.parse` drops the download block, and `ReleaseNotesView` shows the rest in What's New. Secrets are the same as KVM-Console's.
 - **Renovate** (`renovate.json`): GitHub Actions grouped weekly and pinned to digests; majors need dashboard approval; a custom manager follows winget-go's `main` for `Config/winget-go.ref`.
 
 ## 14. Roadmap

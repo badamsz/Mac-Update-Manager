@@ -29,6 +29,12 @@ struct MacUpdateManagerApp: App {
                 .keyboardShortcut("r", modifiers: .command)
                 .disabled(model.isChecking)
 
+                Button("Check for a New Version of Mac Update Manager\u{2026}") {
+                    model.showMainWindow()
+                    Task { await model.checkForAppUpdate(userInitiated: true) }
+                }
+                .disabled(model.isCheckingAppUpdate)
+
                 Button("Install Command-Line Tool\u{2026}") {
                     CommandLineTool.installWithAlert()
                 }

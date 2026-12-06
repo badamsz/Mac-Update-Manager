@@ -72,6 +72,10 @@ final class BackgroundAgent {
         notifications.post(notice)
     }
 
+    func postAppUpdate(version: String) {
+        notifications.postAppUpdate(version: version)
+    }
+
     func requestNotificationPermission() {
         notifications.requestAuthorization()
     }
@@ -109,6 +113,17 @@ final class NotificationHandler: NSObject, UNUserNotificationCenterDelegate, @un
         UNUserNotificationCenter.current().add(request)
     }
 
+    /// A new version of Mac Update Manager; opening it shows the update.
+    func postAppUpdate(version: String) {
+        let content = UNMutableNotificationContent()
+        content.title = "Mac Update Manager \(version) is available"
+        content.body = "Click to see what's new and install it."
+        content.threadIdentifier = "app-update"
+        content.userInfo = ["appUpdate": true]
+        let request = UNNotificationRequest(identifier: "app-update", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
+    }
+
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner, .list])
@@ -117,9 +132,13 @@ final class NotificationHandler: NSObject, UNUserNotificationCenterDelegate, @un
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         let action = response.actionIdentifier
+        let isAppUpdate = response.notification.request.content.userInfo["appUpdate"] as? Bool == true
         Task { @MainActor [weak self] in
             guard let model = self?.model else { return }
-            if action == Self.updateAll {
+            if isAppUpdate {
+                model.showMainWindow()
+                model.showsAppUpdate = model.appUpdate != nil
+            } else if action == Self.updateAll {
                 model.install(model.installablePlans)
             } else {
                 model.section = .updates

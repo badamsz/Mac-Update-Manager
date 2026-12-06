@@ -55,6 +55,29 @@ private struct GeneralSettings: View {
                 Text("macOS may put a check off a little while on battery or when the Mac is busy.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section {
+                LabeledContent("Version", value: model.currentAppVersion)
+                Toggle("Check for new versions of Mac Update Manager", isOn: $settings.checkAppUpdates)
+                Toggle("Include beta versions", isOn: $settings.appUpdateBetas)
+                HStack {
+                    Button("Check Now") { Task { await model.checkForAppUpdate(userInitiated: true) } }
+                        .disabled(model.isCheckingAppUpdate)
+                    if model.isCheckingAppUpdate { ProgressView().controlSize(.small) }
+                    if !settings.skippedAppVersions.isEmpty {
+                        Button("Stop Skipping \(settings.skippedAppVersions.sorted().joined(separator: ", "))") {
+                            settings.skippedAppVersions = []
+                        }
+                    }
+                }
+                if let error = model.appUpdateError {
+                    Text(error).font(.caption).foregroundStyle(.red)
+                }
+            } header: {
+                Text("Mac Update Manager updates")
+            } footer: {
+                Text("New versions come from the GitHub releases of badamsz/Mac-Update-Manager and are checked like any other update before the app relaunches.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
     }

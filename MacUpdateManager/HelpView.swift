@@ -32,7 +32,7 @@ struct HelpView: View {
 }
 
 enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
-    case start, menuBar, sources, review, installing, uninstalling, safety, appManagement, history, homebrew, commandLine, files, troubleshooting
+    case start, menuBar, sources, review, installing, uninstalling, safety, appManagement, history, homebrew, commandLine, selfUpdate, files, troubleshooting
 
     var id: Self { self }
 
@@ -49,6 +49,7 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
         case .history: "History and Restore"
         case .homebrew: "Homebrew Command-Line Tools"
         case .commandLine: "The mum Command"
+        case .selfUpdate: "Updating Mac Update Manager"
         case .files: "Settings and Files"
         case .troubleshooting: "Troubleshooting"
         }
@@ -67,6 +68,7 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
         case .history: "clock.arrow.circlepath"
         case .homebrew: "terminal"
         case .commandLine: "chevron.left.forwardslash.chevron.right"
+        case .selfUpdate: "arrow.triangle.2.circlepath.circle"
         case .files: "folder"
         case .troubleshooting: "wrench.and.screwdriver"
         }
@@ -132,6 +134,12 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
         case .commandLine: [
             "Choose **Mac Update Manager › Install Command-Line Tool…** to add `mum` to /usr/local/bin. It reads the same settings and history as the app.",
             "`mum check` — apps with updates (`--all` for every app, `--json` for details)\n`mum update APP…` or `mum update --all` — install updates (`--dry-run` shows the plan, `--yes` skips the question)\n`mum history` and `mum restore N`\n`mum uninstall APP` (`--zap` for its settings and data), `mum brew uninstall FORMULA`\n`mum brew` — outdated formulae; `mum brew upgrade FORMULA…` or `--all`\n`mum ignore APP --for 7d` or `--version V`, `mum unignore APP` — ignore an app or skip a version\n`mum github-token set` — save a GitHub token\n`mum permissions` — test App Management for your terminal\n`mum macos` — macOS updates from Software Update\n`mum help COMMAND` — details for any command\n`mum scan` — the app inventory",
+        ]
+        case .selfUpdate: [
+            "Mac Update Manager looks for new versions of itself in its GitHub releases (github.com/badamsz/Mac-Update-Manager) with each background check. A new version shows as a strip above the list, in the menu bar menu and as a notification. **What's New…** shows the release notes with **Install and Relaunch**, **Skip This Version** and **Later**.",
+            "To check yourself, choose **Mac Update Manager › Check for a New Version of Mac Update Manager…**, or **Check Now** in Settings › General. Turn on **Include beta versions** there to get pre-releases; a beta tester is always offered the final release.",
+            "The new version is checked like any other update — GitHub's SHA-256 checksum, the code signature, the developer (Team ID), the bundle ID and a newer version — then the current copy goes to the Trash and the app relaunches. History lists it, so **Restore** can put the previous version back.",
+            "Opened straight from Downloads or a disk image, macOS runs the app from a read-only copy that can't be replaced: move it to Applications first.",
         ]
         case .files: [
             "Per-app settings: `~/Library/Application Support/com.badamsz.MacUpdateManager/preferences.json`\nHistory: `…/com.badamsz.MacUpdateManager/history.json`\nCaches and downloads: `~/Library/Caches/com.badamsz.MacUpdateManager`",

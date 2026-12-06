@@ -43,6 +43,15 @@ final class AppModel {
     var uninstallRequest: UninstallRequest?
     var isPreparingUninstall = false
 
+    // MARK: Updating Mac Update Manager itself (see AppModel+SelfUpdate)
+
+    /// A newer release of this app on GitHub, from the last check.
+    var appUpdate: SelfUpdate.Release?
+    var isCheckingAppUpdate = false
+    var appUpdateError: String?
+    /// Shows the "new version" sheet.
+    var showsAppUpdate = false
+
     // MARK: Background agent and permissions (see AppModel+Background)
 
     let settings = AppSettings()

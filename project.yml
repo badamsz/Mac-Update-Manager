@@ -20,6 +20,9 @@ settings:
     SWIFT_VERSION: "5.10"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
+    # The full release version ("0.2.0-beta.1"), for self-update; CI sets it
+    # for tags. CFBundleShortVersionString can only hold "0.2.0".
+    MUM_RELEASE_VERSION: "$(MARKETING_VERSION)"
 targets:
   MacUpdateManager:
     type: application
@@ -60,6 +63,7 @@ targets:
         CFBundleDisplayName: Mac Update Manager
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        MUMReleaseVersion: $(MUM_RELEASE_VERSION)
         LSApplicationCategoryType: public.app-category.utilities
         NSHumanReadableCopyright: Copyright © 2026 Bryan Adams. MIT License.
     entitlements:

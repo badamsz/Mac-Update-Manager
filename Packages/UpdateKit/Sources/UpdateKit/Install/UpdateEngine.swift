@@ -10,6 +10,8 @@ public struct InstallOutcome: Sendable {
     /// Handed to another app to finish (Installer, the App Store), so the
     /// update isn't done yet.
     public var handedOff = false
+    /// This app replaced itself; relaunch from here (`RelaunchHelper`).
+    public var relaunchPath: String?
 }
 
 public enum InstallError: LocalizedError {
@@ -223,8 +225,11 @@ public struct UpdateEngine: Sendable {
                                                  updatesItself: spec.appUpdatesItself == true)
         }
 
+        // This app updating itself keeps running until the swap is done,
+        // then relaunches (the caller does that, after saving its state).
+        let isSelf = SelfUpdate.isRunningApp(plan.app, runningPath: Bundle.main.bundlePath)
         progress(.waitingToQuit)
-        let wasRunning = try await quit(plan.app)
+        let wasRunning = isSelf ? false : try await quit(plan.app)
 
         progress(.replacing)
         let destination = Self.destination(for: plan.app, newBundleName: newApp.lastPathComponent)
@@ -248,14 +253,15 @@ public struct UpdateEngine: Sendable {
                 notes.append("Not adopted into Homebrew: \(error.localizedDescription)")
             }
         }
-        let message = "Updated to \(plan.targetVersion). The previous version is in the Trash." + (notes.isEmpty ? "" : " " + notes.joined(separator: " "))
+        let message = (isSelf ? "Updated to \(plan.targetVersion). Relaunching." : "Updated to \(plan.targetVersion). The previous version is in the Trash.")
+            + (notes.isEmpty ? "" : " " + notes.joined(separator: " "))
         var record = entry(plan, method: "Download from \(spec.source.displayName) (\(spec.verification))", trashed: trashed, notes: notes)
         record.adoptedCask = adopted
         if destination != plan.app.path {
             record.appPath = destination
             record.previousPath = plan.app.path
         }
-        return InstallOutcome(entry: record, message: message)
+        return InstallOutcome(entry: record, message: message, relaunchPath: isSelf ? destination : nil)
     }
 
     private func download(_ spec: DownloadSpec, for app: InstalledApp, into work: URL) async throws -> URL {

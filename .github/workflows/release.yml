@@ -58,12 +58,15 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             version="${GITHUB_REF_NAME#v}"
             marketing="${version%%-*}"   # 1.2.0-beta.1 -> 1.2.0 in Info.plist
+            release="$version"           # MUMReleaseVersion, read by self-update
           else
             marketing="${base:-0.0.0}"
             version="$marketing-${GITHUB_SHA::7}"
+            release="$marketing"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "marketing=$marketing" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
           echo "Version $version (CFBundleShortVersionString $marketing, build $GITHUB_RUN_NUMBER)"
 
       - uses: actions/setup-go@v6
@@ -87,6 +90,7 @@ jobs:
             -destination 'generic/platform=macOS' \
             -archivePath build/MacUpdateManager.xcarchive \
             MARKETING_VERSION='${{ steps.version.outputs.marketing }}' \
+            MUM_RELEASE_VERSION='${{ steps.version.outputs.release }}' \
             CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \

@@ -42,6 +42,10 @@ Right-click an app, or use its settings in the inspector, to **ignore** it perma
 
 Settings › GitHub takes a personal access token (fine-grained, public repositories read-only, no other permissions). With it, GitHub releases are looked up through the API — far more lookups an hour — and GitHub downloads are checked against the SHA-256 GitHub publishes for each file. It's kept in your login Keychain; `mum github-token set` saves one from the terminal, and `MUM_GITHUB_TOKEN` or `GITHUB_TOKEN` work too.
 
+## Updating Mac Update Manager
+
+Mac Update Manager updates itself from this repository's GitHub releases. Each background check asks the GitHub API for the newest release (betas only if you turn on **Include beta versions** in Settings › General); a new version shows above the list, in the menu bar menu and as a notification, with its release notes, **Install and Relaunch**, **Skip This Version** and **Later**. **Mac Update Manager › Check for a New Version of Mac Update Manager…** checks right away. The `MacUpdateManager-<version>.zip` asset is checked against GitHub's SHA-256, then the code signature, Team ID, bundle ID and version, like any other update; the old copy goes to the Trash (and can be restored from History) and the app relaunches. Run it from Applications — a copy opened straight from Downloads or a disk image can't replace itself.
+
 ## Menu bar and background checks
 
 Mac Update Manager lives in the menu bar: the icon shows how many updates are waiting, and its menu lists them with **Update** buttons, outdated Homebrew formulae, and macOS updates (for information — install those from Software Update). It checks every 6 hours (Settings › General; macOS may delay a check on battery or when the Mac is busy) and re-checks an app within seconds of it being installed or changed.
@@ -133,6 +137,7 @@ swift test --package-path Packages/UpdateKit
 
 - Every pull request and push to `main` produces an ad-hoc signed build, attached to the workflow run as an artifact.
 - A tag such as `v0.1.0` (or a manual run) signs with Developer ID and notarizes when the secrets below exist; a tag also publishes a GitHub Release. A tag with a hyphen (`v0.2.0-beta.1`) becomes a pre-release.
+- Self-update reads those releases: keep the `MacUpdateManager-<version>.zip` asset name, and bump `MARKETING_VERSION` in `project.yml` with each release. The full tag version (with any `-beta.1`) is stored in Info.plist as `MUMReleaseVersion`.
 
 Secrets (Settings > Secrets and variables > Actions), the same ones KVM Console uses:
 

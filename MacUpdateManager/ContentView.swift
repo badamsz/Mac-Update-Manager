@@ -41,7 +41,10 @@ struct ContentView: View {
             }
             .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search")
             .safeAreaInset(edge: .top, spacing: 0) {
-                if model.appManagement == .denied { AppManagementBanner() }
+                VStack(spacing: 0) {
+                    AppUpdateBanner()
+                    if model.appManagement == .denied { AppManagementBanner() }
+                }
             }
         }
         .inspector(isPresented: $showInspector) {
@@ -131,6 +134,9 @@ struct ContentView: View {
             }
         }
         .onDisappear { model.mainWindowClosed() }
+        .sheet(isPresented: $model.showsAppUpdate) {
+            AppUpdateSheet().environment(model)
+        }
         .sheet(item: Binding(get: { model.uninstallRequest }, set: { if $0 == nil { model.cancelUninstall() } })) { request in
             UninstallSheet(plan: request.plan)
                 .environment(model)

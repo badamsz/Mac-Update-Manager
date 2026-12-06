@@ -28,6 +28,12 @@ final class AppSettings {
     /// Updates already announced ("appID@version"), so each is announced once.
     var notifiedKeys: Set<String> { didSet { defaults.set(Array(notifiedKeys.suffix(1000)), forKey: "notifiedKeys") } }
     var lastBackgroundCheck: Date? { didSet { defaults.set(lastBackgroundCheck, forKey: "lastBackgroundCheck") } }
+    /// Look for new versions of Mac Update Manager on GitHub.
+    var checkAppUpdates: Bool { didSet { defaults.set(checkAppUpdates, forKey: "checkAppUpdates") } }
+    /// Offer beta (pre-release) versions of Mac Update Manager.
+    var appUpdateBetas: Bool { didSet { defaults.set(appUpdateBetas, forKey: "appUpdateBetas") } }
+    /// Versions of Mac Update Manager you chose to skip.
+    var skippedAppVersions: Set<String> { didSet { defaults.set(Array(skippedAppVersions), forKey: "skippedAppVersions") } }
 
     private(set) var launchAtLoginError: String?
     /// Bumped when the login item changes, so views re-read its status.
@@ -40,6 +46,7 @@ final class AppSettings {
             "checkIntervalHours": 6, "notificationsEnabled": true, "quietHoursEnabled": false,
             "quietStart": 22 * 60, "quietEnd": 7 * 60, "autoUpgradeFormulae": false,
             "showInMenuBar": true, "hideDockIconWhenClosed": true,
+            "checkAppUpdates": true, "appUpdateBetas": false,
         ])
         checkIntervalHours = max(1, defaults.integer(forKey: "checkIntervalHours"))
         notificationsEnabled = defaults.bool(forKey: "notificationsEnabled")
@@ -50,6 +57,9 @@ final class AppSettings {
         hideDockIconWhenClosed = defaults.bool(forKey: "hideDockIconWhenClosed")
         notifiedKeys = Set(defaults.stringArray(forKey: "notifiedKeys") ?? [])
         lastBackgroundCheck = defaults.object(forKey: "lastBackgroundCheck") as? Date
+        checkAppUpdates = defaults.bool(forKey: "checkAppUpdates")
+        appUpdateBetas = defaults.bool(forKey: "appUpdateBetas")
+        skippedAppVersions = Set(defaults.stringArray(forKey: "skippedAppVersions") ?? [])
     }
 
     var isQuietNow: Bool { quietHoursEnabled && quietHours.contains(Date()) }

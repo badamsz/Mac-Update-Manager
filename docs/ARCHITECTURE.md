@@ -14,10 +14,10 @@ Packages/UpdateKit/          Swift package: everything that isn't UI
     Networking/              HTTPFetching, URLSessionFetcher, CachedFetcher, SimpleYAML
     Providers/               one file per update source (see §3)
     Resolution/              Resolver (picks the answer), UpdateChecker (runs a check)
-    Install/                 planner, verification, install engine, history, permissions
+    Install/                 planner, verification, install engine, history, permissions, self-update
     Background/              notification, quiet-hours and auto-install policy
     Uninstall/               LeftoverFinder, Uninstaller
-    System/                  ProcessRunner, Trash and Shell, JSONCoding, Log
+    System/                  ProcessRunner, Trash and Shell, JSONCoding, Log, RelaunchHelper
     Library/                 what the app shows: WorkQueue, ResultList (sections, search, counts)
   Sources/mum/               the `mum` command-line tool
   Tests/UpdateKitTests/      XCTest, with real-world fixtures in Fixtures/
@@ -111,6 +111,12 @@ AppCheckResult ──► UpdatePlanner ──► UpdatePlan ──► UpdateEngi
 
 **`UpdateHistory`** (`history.json`, newest first, 200 entries) records each install: versions, method, notes, trashed path, previous path, adopted cask. **Restore** moves the trashed bundle back (administrator prompt if needed), trashes the newer one, and moves the adopted cask's Caskroom record to the Trash so Homebrew stops claiming it — `brew uninstall` would delete the restored app.
 
+### Updating itself
+
+`SelfUpdate` (`Install/SelfUpdate.swift`) reads `api.github.com/repos/badamsz/Mac-Update-Manager/releases` (token optional) and keeps non-draft releases with a `MacUpdateManager-<version>.zip` asset under that repository's `releases/download/` path, with GitHub's SHA-256 digest. `SelfUpdate.newest` picks the newest release above the running version — the full version from Info.plist `MUMReleaseVersion` (CI sets it from the tag, since `CFBundleShortVersionString` drops `-beta.1`), else `CFBundleShortVersionString` — leaving out pre-releases unless betas are on (someone on a beta still gets the final release) and versions you skipped (background checks only). `SelfUpdate.plan` makes a normal `.download` plan for the running bundle, so it goes through the install queue and every check (digest, code signature, Team ID, bundle ID, newer version). When the plan's app is the running bundle, `UpdateEngine` skips quitting it, swaps the bundle (old copy to the Trash, recorded in History) and returns `InstallOutcome.relaunchPath`; when the queue is done, `RelaunchHelper` starts `/bin/sh` that waits for this process to exit and `open`s the new copy, and the app quits. A copy running from App Translocation or a disk image is refused (it can't be replaced).
+
+In the app (`AppModel+SelfUpdate`, `AppUpdateViews`): background checks call `checkForAppUpdate` (Settings › General: on by default, betas off) and announce a version once (`app-update` notification, same delivery rules as updates); the main window shows `AppUpdateBanner`, the menu bar menu a row, and `AppUpdateSheet` the release notes with Install and Relaunch / Skip This Version / Later. The app menu has **Check for a New Version of Mac Update Manager…**.
+
 ### Uninstalling
 
 `Uninstaller.plan` works out what removing an app involves: the installed Homebrew cask that owns it (`UninstallPlan.cask`, from the check's candidates or the catalog), the package receipt (`pkgutil --file-info`), and leftovers from `LeftoverFinder` — items in `~/Library` (Application Support, Caches, Preferences, Containers, Saved Application State, HTTPStorages, WebKit, Logs, Cookies, Application Scripts, LaunchAgents) named after the bundle ID (`id` or `id.*`), a few folders named after the app, and the cask's `zap`/`uninstall` paths (only under the home folder; a glob only in the last component). Shared group containers are only included when the cask names them, Apple apps never.
@@ -176,7 +182,7 @@ The winget catalog is reached through [winget-go](https://github.com/badamsz/win
 | GitHub token (optional) | login Keychain, service `com.badamsz.MacUpdateManager.github` |
 | Preferences (per-app choices, ignores and skipped versions, trusted signers) | `~/Library/Application Support/com.badamsz.MacUpdateManager/preferences.json` |
 | History | `…/com.badamsz.MacUpdateManager/history.json` |
-| App-wide settings, announced updates | UserDefaults (`com.badamsz.MacUpdateManager`) |
+| App-wide settings, announced updates, self-update choices (`checkAppUpdates`, `appUpdateBetas`, `skippedAppVersions`) | UserDefaults (`com.badamsz.MacUpdateManager`) |
 | Diagnostics | unified log, subsystem `com.badamsz.MacUpdateManager` (Console.app) |
 | HTTP cache, cask catalog, install work folders | `~/Library/Caches/com.badamsz.MacUpdateManager/` |
 | `mum` link | `/usr/local/bin/mum` → `Mac Update Manager.app/Contents/Helpers/mum` |
@@ -185,7 +191,7 @@ The winget catalog is reached through [winget-go](https://github.com/badamsz/win
 
 - **Local:** `scripts/build-winget-go.sh`, `xcodegen generate`, build in Xcode. `Config/Local.xcconfig` (from the example) sets a signing identity; otherwise ad-hoc.
 - **Tests** (`.github/workflows/tests.yml`): `swift test` for UpdateKit on macOS and in a Linux `swift:6.2` container. Tests are offline (fixtures + `StubFetcher`).
-- **Release build** (`.github/workflows/release.yml`): every push builds an unsigned app artifact; tags `v*` and manual runs sign with Developer ID, notarize (`scripts/ci/package.sh`, which signs the helpers first) and, for tags, publish a GitHub Release. Secrets are the same as KVM-Console's.
+- **Release build** (`.github/workflows/release.yml`): every push builds an unsigned app artifact; tags `v*` and manual runs sign with Developer ID, notarize (`scripts/ci/package.sh`, which signs the helpers first) and, for tags, publish a GitHub Release (the zip is what self-update installs; the tag's full version goes into `MUMReleaseVersion`). Secrets are the same as KVM-Console's.
 - **Renovate** (`renovate.json`): GitHub Actions grouped weekly and pinned to digests; majors need dashboard approval; a custom manager follows winget-go's `main` for `Config/winget-go.ref`.
 
 ## 14. Roadmap

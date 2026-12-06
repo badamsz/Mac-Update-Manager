@@ -22,6 +22,7 @@ extension AppModel {
         settings.lastBackgroundCheck = Date()
         if reason == .launch, appManagement == nil { await checkAppManagement() }
         await refreshMacOSUpdates()
+        if settings.checkAppUpdates { await checkForAppUpdate(userInitiated: false) }
 
         let fresh = NotificationPlanner.newUpdates(in: results, preferences: preferences, alreadyNotified: settings.notifiedKeys)
         let freshFormulae = tools.filter {
@@ -43,6 +44,22 @@ extension AppModel {
         let automatic = AutoInstallPolicy.plans(for: results, planner: UpdatePlanner(installedCasks: installedCasks), preferences: preferences)
         if !automatic.isEmpty { install(automatic) }
         if settings.autoUpgradeFormulae, !upgradableTools.isEmpty { upgradeTools(upgradableTools) }
+    }
+
+    /// Announces a new version of this app once, like other updates.
+    func announceAppUpdate(_ release: SelfUpdate.Release) {
+        let key = "\(SelfUpdate.bundleIdentifier)@\(release.version)"
+        guard !settings.notifiedKeys.contains(key) else { return }
+        switch NotificationPlanner.delivery(appIsActive: NSApp.isActive, notificationsEnabled: settings.notificationsEnabled,
+                                            quietNow: settings.isQuietNow) {
+        case .post:
+            agent.postAppUpdate(version: release.version)
+            settings.notifiedKeys.insert(key)
+        case .markSeen:
+            settings.notifiedKeys.insert(key)
+        case .hold:
+            break
+        }
     }
 
     /// Re-checks only the app bundles FSEvents reported as changed.

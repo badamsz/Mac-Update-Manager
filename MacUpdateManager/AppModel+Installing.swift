@@ -40,6 +40,7 @@ extension AppModel {
     private func drainInstalls() async {
         isInstalling = true
         var installedAny = false
+        var relaunchPath: String?
         while let (id, plan) = installs.next() {
             do {
                 let outcome = try await engine.install(plan) { stage in
@@ -47,12 +48,15 @@ extension AppModel {
                 }
                 installs.finish(id, outcome.handedOff ? .handedOff(outcome.message) : .done(outcome.message))
                 installedAny = true
+                if let path = outcome.relaunchPath { relaunchPath = path }
             } catch {
                 installs.finish(id, .failed(error.localizedDescription))
             }
             reloadHistory()
         }
         isInstalling = false
+        // This app replaced itself: start the new copy once the rest is done.
+        if let relaunchPath { return relaunch(from: relaunchPath) }
         if installedAny { await check(keepFinished: true) }
     }
 

@@ -34,6 +34,17 @@ struct MenuBarView: View {
         VStack(alignment: .leading, spacing: 10) {
             header
 
+            if let release = model.appUpdate {
+                Button {
+                    model.showMainWindow()
+                    model.showsAppUpdate = true
+                } label: {
+                    Label("Mac Update Manager \(release.version) is available", systemImage: "sparkles")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.link)
+            }
+
             if updates.isEmpty {
                 Text(model.run == nil ? "Checking your apps…" : "Your apps are up to date.")
                     .foregroundStyle(.secondary)

@@ -4,15 +4,15 @@ A macOS app that finds the software on your Mac and tells you what has an update
 
 Where [Latest](https://github.com/mangerlahn/Latest) only knows Mac App Store and Sparkle apps, Mac Update Manager checks each app against every source that recognises it. A resolver then picks the most trustworthy answer and says how sure it is.
 
-| Source | How an app is recognised | Status |
-| --- | --- | --- |
-| Mac App Store | App Store receipt in the bundle, looked up by bundle ID | Phase 1 |
-| Sparkle | `SUFeedURL` in the app's `Info.plist` | Phase 1 |
-| Homebrew casks | Bundle ID or `.app` name in the cask catalog, or installed by Homebrew | Phase 1 |
-| Homebrew formulae | `brew info --installed` (command-line tools) | Phase 1 |
-| Electron updater | `app-update.yml` in the bundle; reads the feed's `latest-mac.yml` | Phase 2 |
-| GitHub Releases | Repo from your mapping, the Electron config or the cask; read from the repo's releases Atom feed (no token, no rate limit) | Phase 2 |
-| winget catalog | Bundled [winget-go](https://github.com/badamsz/winget-go) helper (`winget-go lookup`), only for apps nothing else recognises; exact-name matches, shown as Windows versions and never enough for "update available" on their own. A GitHub repository named in the winget manifest is checked too. | Phase 2 |
+| Source | How an app is recognised |
+| --- | --- |
+| Mac App Store | App Store receipt in the bundle, looked up by bundle ID |
+| Sparkle | `SUFeedURL` in the app's `Info.plist` |
+| Homebrew casks | Bundle ID or `.app` name in the cask catalog, or installed by Homebrew |
+| Homebrew formulae | `brew info --installed` (command-line tools) |
+| Electron updater | `app-update.yml` in the bundle; reads the feed's `latest-mac.yml` |
+| GitHub Releases | Repo from your mapping, the Electron config or the cask; read from the repo's releases Atom feed (no token, no rate limit) |
+| winget catalog | Bundled [winget-go](https://github.com/badamsz/winget-go) helper (`winget-go lookup`), only for apps nothing else recognises; exact-name matches, shown as Windows versions and never enough for "update available" on their own. A GitHub repository named in the winget manifest is checked too. |
 
 Apps matched only by name are listed under **Needs Review**. In the inspector you can confirm or reject each source's match, ignore an app, follow its beta channel, or point it at a GitHub repository or Homebrew cask. These choices are saved in `~/Library/Application Support/com.badamsz.MacUpdateManager/preferences.json`, which `mum` reads too.
 

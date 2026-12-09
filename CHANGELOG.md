@@ -6,6 +6,10 @@ The release workflow publishes the section for each tag as its GitHub release no
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-09
+
+Updates now show their download progress, and open apps — including the helpers they leave running in the background — are quit only after you say so. This is the first version you can get through self-update: on 0.1.1, choose **Check Now** in Settings › General.
+
 ### Added
 
 - **Download progress.** Updates that are downloaded show how far they've got — a progress bar with percent and size — in the list, the inspector and the menu bar, and `mum update` shows it in the terminal. (Homebrew and App Store updates don't report progress.)
@@ -15,7 +19,6 @@ The release workflow publishes the section for each tag as its GitHub release no
 ### Changed
 
 - **Mac Update Manager recognizes itself.** Its own row now shows whether it's up to date, from its GitHub releases, instead of appearing as Unsupported.
-
 - **Clearer What's New.** Release notes in the self-update window show headings and bullet points instead of raw Markdown, and leave out the download links meant for the GitHub page.
 
 ## [0.1.1] - 2026-12-06
@@ -55,6 +58,7 @@ The first release of Mac Update Manager: find updates for your Mac apps and Home
 - **Stay informed:** optional background checks, menu-bar status, notifications, and automatic updates for eligible apps.
 - **Review and control matches:** confirm or reject matches, ignore apps or versions, follow beta channels, and set GitHub or Homebrew sources.
 
-[Unreleased]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/badamsz/Mac-Update-Manager/releases/tag/v0.1.0

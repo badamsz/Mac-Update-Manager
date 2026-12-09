@@ -19,7 +19,7 @@ struct InstallSection: View {
                     .foregroundStyle(.secondary)
             }
             if let state = model.installStates[plan.id] {
-                InstallStateLabel(state: state, showsDetail: true)
+                InstallStateLabel(state: state, transfer: model.installs.transfers[plan.id], showsDetail: true)
             }
             HStack {
                 if plan.method.isAutomatic {
@@ -36,6 +36,8 @@ struct InstallSection: View {
 
 struct InstallStateLabel: View {
     let state: AppModel.InstallState
+    /// Download progress, when the job is downloading and it's known.
+    var transfer: TransferProgress?
     var showsDetail = false
 
     var body: some View {
@@ -43,9 +45,22 @@ struct InstallStateLabel: View {
         case .queued:
             Label("Queued", systemImage: "clock").foregroundStyle(.secondary)
         case let .running(stage):
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
-                Text(stage.rawValue)
+            if stage == .downloading, let transfer {
+                HStack(spacing: 6) {
+                    if let fraction = transfer.fraction {
+                        ProgressView(value: fraction).frame(width: showsDetail ? 160 : 60)
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                    Text(showsDetail ? "Downloading \(transfer.summary)" : transfer.fraction.map { "\(Int($0 * 100))%" } ?? transfer.text)
+                        .monospacedDigit()
+                }
+                .help("Downloading \(transfer.summary)")
+            } else {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(stage.rawValue)
+                }
             }
         case let .done(message):
             Label(showsDetail ? message : "Updated", systemImage: "checkmark.circle.fill")

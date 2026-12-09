@@ -17,6 +17,8 @@ public struct InstallOutcome: Sendable {
 public enum InstallError: LocalizedError {
     case needsManual(String)
     case appStillRunning(String)
+    /// You chose not to quit it (or nobody was there to ask).
+    case leftRunning(String)
     case noAppInDownload
     case unknownArchive
     case noMacAsset(String)
@@ -28,6 +30,7 @@ public enum InstallError: LocalizedError {
         switch self {
         case let .needsManual(reason): reason
         case let .appStillRunning(name): "\(name) did not quit. Save your work, quit it, and try again."
+        case let .leftRunning(name): "\(name) is still open, so it was left as it is. Quit it and try again."
         case .noAppInDownload: "The download does not contain the app."
         case .unknownArchive: "The download is not a disk image, zip, tarball or installer package."
         case let .noMacAsset(repo): "The GitHub release of \(repo) has no download for this Mac."
@@ -78,6 +81,9 @@ public struct UpdateEngine: Sendable {
     /// Asked when an installer package's signer differs from the app's
     /// developer but the download was verified another way. Nil refuses.
     public var confirmSigner: (@Sendable (SignerMismatch) async -> SignerDecision)?
+    /// Asked before quitting the app and its background processes. Nil
+    /// quits them (they can still ask to save).
+    public var confirmQuit: (@Sendable (QuitRequest) async -> QuitDecision)?
 
     public init(
         workDirectory: URL = UpdateChecker.defaultCacheDirectory.appendingPathComponent("installs", isDirectory: true),
@@ -87,9 +93,11 @@ public struct UpdateEngine: Sendable {
         homebrew: Homebrew = Homebrew(),
         masPath: String? = ProcessRunner.find("mas"),
         quitTimeout: TimeInterval = 20,
-        confirmSigner: (@Sendable (SignerMismatch) async -> SignerDecision)? = nil
+        confirmSigner: (@Sendable (SignerMismatch) async -> SignerDecision)? = nil,
+        confirmQuit: (@Sendable (QuitRequest) async -> QuitDecision)? = nil
     ) {
         self.confirmSigner = confirmSigner
+        self.confirmQuit = confirmQuit
         self.workDirectory = workDirectory
         self.historyURL = historyURL
         self.privileged = privileged
@@ -101,7 +109,10 @@ public struct UpdateEngine: Sendable {
 
     // MARK: Install
 
-    public func install(_ plan: UpdatePlan, progress: @escaping @Sendable (InstallStage) -> Void = { _ in }) async throws -> InstallOutcome {
+    /// `transfer` gets download progress (a few times a second) when the
+    /// update is a download; Homebrew and the App Store don't report any.
+    public func install(_ plan: UpdatePlan, progress: @escaping @Sendable (InstallStage) -> Void = { _ in },
+                        transfer: @escaping @Sendable (TransferProgress) -> Void = { _ in }) async throws -> InstallOutcome {
         progress(.preparing)
         let outcome: InstallOutcome
         switch plan.method {
@@ -110,17 +121,21 @@ public struct UpdateEngine: Sendable {
         case let .appStore(trackID, page):
             outcome = try await updateFromAppStore(plan, trackID: trackID, page: page)
         case let .homebrewCask(token):
+            // Homebrew replaces the bundle under a running app; quit it first.
+            progress(.waitingToQuit)
+            let wasRunning = try await quitBlocking(plan.app, reason: .update)
             progress(.runningHomebrew)
             outcome = try await brewUpgrade(plan, token: token)
+            if wasRunning { await reopen(plan.app.path) }
         case let .githubRelease(repository, tag, version):
             let assets = try await GitHubAssets(fetcher: fetcher).release(repository: repository, tag: tag)
             guard let url = GitHubAssets.pick(assets.map(\.url)) else { throw InstallError.noMacAsset(repository) }
             // GitHub's published digest, when the API (token) was used.
             let digest = assets.first { $0.url == url }?.sha256
             let spec = DownloadSpec(url: url, source: .github, version: version, sha256: digest)
-            outcome = try await downloadAndInstall(plan, spec: spec, progress: progress)
+            outcome = try await downloadAndInstall(plan, spec: spec, progress: progress, transfer: transfer)
         case let .download(spec):
-            outcome = try await downloadAndInstall(plan, spec: spec, progress: progress)
+            outcome = try await downloadAndInstall(plan, spec: spec, progress: progress, transfer: transfer)
         }
         UpdateHistory.append(outcome.entry, at: historyURL)
         progress(.done)
@@ -189,7 +204,8 @@ public struct UpdateEngine: Sendable {
 
     // MARK: Download installs
 
-    private func downloadAndInstall(_ plan: UpdatePlan, spec: DownloadSpec, progress: @escaping @Sendable (InstallStage) -> Void) async throws -> InstallOutcome {
+    private func downloadAndInstall(_ plan: UpdatePlan, spec: DownloadSpec, progress: @escaping @Sendable (InstallStage) -> Void,
+                                    transfer: @escaping @Sendable (TransferProgress) -> Void) async throws -> InstallOutcome {
         let fm = FileManager.default
         let work = workDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: work, withIntermediateDirectories: true)
@@ -197,7 +213,7 @@ public struct UpdateEngine: Sendable {
         defer { if !keepWork { try? fm.removeItem(at: work) } }
 
         progress(.downloading)
-        let file = try await download(spec, for: plan.app, into: work)
+        let file = try await download(spec, for: plan.app, into: work, transfer: transfer)
 
         progress(.verifying)
         try DownloadVerifier.verify(file, against: spec)
@@ -229,17 +245,13 @@ public struct UpdateEngine: Sendable {
         // then relaunches (the caller does that, after saving its state).
         let isSelf = SelfUpdate.isRunningApp(plan.app, runningPath: Bundle.main.bundlePath)
         progress(.waitingToQuit)
-        let wasRunning = isSelf ? false : try await quit(plan.app)
+        let wasRunning = isSelf ? false : try await quitBlocking(plan.app, reason: .update)
 
         progress(.replacing)
         let destination = Self.destination(for: plan.app, newBundleName: newApp.lastPathComponent)
         let trashed = try await swap(plan.app, with: newApp, to: destination)
 
-        if wasRunning {
-            let config = NSWorkspace.OpenConfiguration()
-            config.activates = false
-            _ = try? await NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: destination), configuration: config)
-        }
+        if wasRunning { await reopen(destination) }
 
         var notes: [String] = []
         var adopted: String?
@@ -264,7 +276,8 @@ public struct UpdateEngine: Sendable {
         return InstallOutcome(entry: record, message: message, relaunchPath: isSelf ? destination : nil)
     }
 
-    private func download(_ spec: DownloadSpec, for app: InstalledApp, into work: URL) async throws -> URL {
+    private func download(_ spec: DownloadSpec, for app: InstalledApp, into work: URL,
+                          transfer: @escaping @Sendable (TransferProgress) -> Void) async throws -> URL {
         var request = URLRequest(url: spec.url)
         request.timeoutInterval = 60
         switch spec.source {
@@ -272,7 +285,9 @@ public struct UpdateEngine: Sendable {
         case .electron: request.setValue("electron-builder", forHTTPHeaderField: "User-Agent")
         default: request.setValue(URLSessionFetcher.userAgent, forHTTPHeaderField: "User-Agent")
         }
-        let (temp, response) = try await URLSession.shared.download(for: request)
+        let observer = DownloadObserver(report: transfer)
+        let (temp, response) = try await URLSession.shared.download(for: request, delegate: observer)
+        observer.finish()
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw HTTPError.status(http.statusCode, spec.url)
         }
@@ -383,21 +398,31 @@ public struct UpdateEngine: Sendable {
         }
     }
 
-    /// Asks the app to quit (never forces it). Returns whether it was running.
-    func quit(_ app: InstalledApp) async throws -> Bool {
-        let path = URL(fileURLWithPath: app.path).standardizedFileURL.path
-        let running = await MainActor.run {
-            NSWorkspace.shared.runningApplications.filter { $0.bundleURL?.standardizedFileURL.path == path }
+    /// Finds the app and every process running from its bundle (helpers,
+    /// menu bar agents, XPC services), asks `confirmQuit`, then asks them
+    /// to quit — never forcing them. Returns whether the app itself was
+    /// running, so it can be reopened.
+    func quitBlocking(_ app: InstalledApp, reason: QuitRequest.Reason) async throws -> Bool {
+        let found = ProcessMatcher.blocking(await ProcessMatcher.running(), appPath: app.path,
+                                            excludingPID: ProcessInfo.processInfo.processIdentifier)
+        guard !found.isEmpty else { return false }
+        let request = QuitRequest(app: app, processes: found, reason: reason)
+        if let confirmQuit, await confirmQuit(request) == .cancel {
+            throw InstallError.leftRunning(app.name)
         }
-        guard !running.isEmpty else { return false }
-        await MainActor.run { running.forEach { $0.terminate() } }
-        let deadline = Date().addingTimeInterval(quitTimeout)
-        while Date() < deadline {
-            let stillRunning = await MainActor.run { running.contains { !$0.isTerminated } }
-            if !stillRunning { return true }
-            try await Task.sleep(nanoseconds: 500_000_000)
+        let remaining = await ProcessMatcher.terminate(found, timeout: quitTimeout)
+        guard remaining.isEmpty else {
+            throw InstallError.appStillRunning(ProcessMatcher.joined(remaining.map(\.name)))
         }
-        throw InstallError.appStillRunning(app.name)
+        return ProcessMatcher.includesApp(found, appPath: app.path)
+    }
+
+    /// Opens an app again (without bringing it forward) after an update.
+    func reopen(_ path: String) async {
+        guard FileManager.default.fileExists(atPath: path) else { return }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = false
+        _ = try? await NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: path), configuration: config)
     }
 
     /// Moves the installed bundle to the Trash and the new one into its
@@ -556,4 +581,45 @@ public struct UpdateEngine: Sendable {
         }
     }
 }
+/// Reports a download's progress from its task's `progress`, throttled.
+final class DownloadObserver: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let report: @Sendable (TransferProgress) -> Void
+    private let lock = NSLock()
+    private var throttle = TransferProgress.Throttle()
+    private var observation: NSKeyValueObservation?
+    private weak var task: URLSessionTask?
+
+    init(report: @escaping @Sendable (TransferProgress) -> Void) {
+        self.report = report
+    }
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        lock.withLock {
+            self.task = task
+            observation = task.progress.observe(\.completedUnitCount, options: [.initial, .new]) { [weak self, weak task] _, _ in
+                guard let self, let task else { return }
+                self.send(task)
+            }
+        }
+    }
+
+    private func send(_ task: URLSessionTask) {
+        let expected = task.countOfBytesExpectedToReceive
+        let progress = TransferProgress(received: task.countOfBytesReceived,
+                                        expected: expected == NSURLSessionTransferSizeUnknown ? nil : expected)
+        let shouldReport = lock.withLock { throttle.shouldReport(progress) }
+        if shouldReport { report(progress) }
+    }
+
+    /// The final figures, and no more reports.
+    func finish() {
+        let task = lock.withLock { () -> URLSessionTask? in
+            observation?.invalidate()
+            observation = nil
+            return self.task
+        }
+        if let task { send(task) }
+    }
+}
+
 #endif

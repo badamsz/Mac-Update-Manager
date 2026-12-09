@@ -26,8 +26,17 @@ extension AppModel {
         plans.contains(where: \.replacesBundle)
     }
 
-    /// Queues updates; they install one at a time.
-    func install(_ plans: [UpdatePlan]) {
+    /// "Quit these to continue?" waiting for an answer.
+    struct QuitQuestion: Identifiable {
+        let id = UUID()
+        let request: QuitRequest
+        let reply: CheckedContinuation<QuitDecision, Never>
+    }
+
+    /// Queues updates; they install one at a time. `unattended` installs
+    /// (the background agent's) don't ask to quit apps that are open.
+    func install(_ plans: [UpdatePlan], unattended: Bool = false) {
+        if unattended { unattendedInstalls.formUnion(plans.map(\.id)) }
         installs.enqueue(plans.map { (id: $0.id, job: $0) })
         guard !isInstalling, installs.hasWaiting else { return }
         Task { await drainInstalls() }
@@ -43,15 +52,18 @@ extension AppModel {
         var relaunchPath: String?
         while let (id, plan) = installs.next() {
             do {
-                let outcome = try await engine.install(plan) { stage in
+                let outcome = try await engine.install(plan, progress: { stage in
                     Task { @MainActor [weak self] in self?.installs.progress(id, stage) }
-                }
+                }, transfer: { transfer in
+                    Task { @MainActor [weak self] in self?.installs.transfer(id, transfer) }
+                })
                 installs.finish(id, outcome.handedOff ? .handedOff(outcome.message) : .done(outcome.message))
                 installedAny = true
                 if let path = outcome.relaunchPath { relaunchPath = path }
             } catch {
                 installs.finish(id, .failed(error.localizedDescription))
             }
+            unattendedInstalls.remove(id)
             reloadHistory()
         }
         isInstalling = false
@@ -86,6 +98,27 @@ extension AppModel {
     func answerSigner(_ decision: SignerDecision) {
         guard let question = signerQuestion else { return }
         signerQuestion = nil
+        question.reply.resume(returning: decision)
+    }
+
+    /// Asks before quitting an app and its background processes, unless
+    /// you've chosen to quit them without asking. Nobody is asked for the
+    /// background agent's installs: open apps are left for later.
+    func askQuit(_ request: QuitRequest) async -> QuitDecision {
+        if settings.quitAppsWithoutAsking { return .quit }
+        if unattendedInstalls.contains(request.app.id) { return .cancel }
+        // One question at a time (an uninstall can run beside the queue).
+        while quitQuestion != nil { try? await Task.sleep(nanoseconds: 200_000_000) }
+        return await withCheckedContinuation { (reply: CheckedContinuation<QuitDecision, Never>) in
+            quitQuestion = QuitQuestion(request: request, reply: reply)
+        }
+    }
+
+    /// `always` turns on quitting without asking from now on.
+    func answerQuit(_ decision: QuitDecision, always: Bool = false) {
+        guard let question = quitQuestion else { return }
+        quitQuestion = nil
+        if always, decision == .quit { settings.quitAppsWithoutAsking = true }
         question.reply.resume(returning: decision)
     }
 

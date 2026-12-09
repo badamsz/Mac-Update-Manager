@@ -37,6 +37,8 @@ public enum WorkState: Equatable, Sendable {
 /// app installs and formula upgrades.
 public struct WorkQueue<ID: Hashable & Sendable, Job: Sendable>: Sendable {
     public private(set) var states: [ID: WorkState] = [:]
+    /// Download progress of jobs that are downloading.
+    public private(set) var transfers: [ID: TransferProgress] = [:]
     private var waiting: [(id: ID, job: Job)] = []
 
     public init() {}
@@ -82,15 +84,24 @@ public struct WorkQueue<ID: Hashable & Sendable, Job: Sendable>: Sendable {
     public mutating func progress(_ id: ID, _ stage: InstallStage) {
         guard case .running = states[id] else { return }
         states[id] = .running(stage)
+        if stage != .downloading { transfers[id] = nil }
+    }
+
+    /// Download progress; kept only while the job is downloading.
+    public mutating func transfer(_ id: ID, _ progress: TransferProgress) {
+        guard states[id] == .running(.downloading) else { return }
+        transfers[id] = progress
     }
 
     public mutating func finish(_ id: ID, _ state: WorkState) {
         states[id] = state
+        transfers[id] = nil
     }
 
     /// Forgets a job (the app was removed).
     public mutating func remove(_ id: ID) {
         states[id] = nil
+        transfers[id] = nil
         waiting.removeAll { $0.id == id }
     }
 

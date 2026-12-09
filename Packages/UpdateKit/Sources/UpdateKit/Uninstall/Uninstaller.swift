@@ -85,7 +85,7 @@ public struct Uninstaller: Sendable {
 
     public func uninstall(_ plan: UninstallPlan, removing leftovers: [Leftover]) async throws -> UninstallOutcome {
         let app = plan.app
-        _ = try await engine.quit(app)
+        _ = try await engine.quitBlocking(app, reason: .uninstall)
 
         var notes: [String] = []
         var trashed: String?

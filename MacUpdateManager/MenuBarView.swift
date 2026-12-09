@@ -159,7 +159,7 @@ private struct MenuBarUpdateRow: View {
             }
             Spacer()
             if let state = model.installStates[result.id] {
-                InstallStateLabel(state: state).font(.caption).labelStyle(.iconOnly)
+                InstallStateLabel(state: state, transfer: model.installs.transfers[result.id]).font(.caption).labelStyle(.iconOnly)
             } else if let plan = model.plan(for: result), plan.method.isAutomatic {
                 Button("Update") { model.install([plan]) }
                     .controlSize(.small)

@@ -14,6 +14,8 @@ extension AppModel {
     /// Install progress or result of the self-update, if one was started.
     var appUpdateState: InstallState? { runningApp.flatMap { installs[$0.id] } }
 
+    var appUpdateTransfer: TransferProgress? { runningApp.flatMap { installs.transfers[$0.id] } }
+
     /// This app as the inventory reads it.
     private var runningApp: InstalledApp? {
         InventoryScanner(searchRoots: [], caskroomRoots: []).readApp(at: Bundle.main.bundleURL)

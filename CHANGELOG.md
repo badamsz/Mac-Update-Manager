@@ -6,7 +6,15 @@ The release workflow publishes the section for each tag as its GitHub release no
 
 ## [Unreleased]
 
+### Added
+
+- **Download progress.** Updates that are downloaded show how far they've got — a progress bar with percent and size — in the list, the inspector and the menu bar, and `mum update` shows it in the terminal. (Homebrew and App Store updates don't report progress.)
+- **Quits background processes too.** Before an app is replaced or removed, Mac Update Manager now finds the helpers running from it — menu bar agents, updaters, XPC services — as well as the app, and asks you to quit them all: **Quit and Update**, **Always Quit Without Asking** or **Cancel**. They're asked to quit normally, never forced, so unsaved work can still be saved. Apps upgraded with Homebrew are quit first too, and reopened afterwards.
+- **Quit without asking.** Turn on **Quit apps and their background processes without asking** in Settings › General to skip the question. Automatic updates leave open apps alone unless it's on. `mum update` and `mum uninstall` ask in the terminal, and `--yes` (or that setting) quits without asking.
+
 ### Changed
+
+- **Mac Update Manager recognizes itself.** Its own row now shows whether it's up to date, from its GitHub releases, instead of appearing as Unsupported.
 
 - **Clearer What's New.** Release notes in the self-update window show headings and bullet points instead of raw Markdown, and leave out the download links meant for the GitHub page.
 

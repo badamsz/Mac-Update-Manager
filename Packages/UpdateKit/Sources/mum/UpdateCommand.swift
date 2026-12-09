@@ -73,22 +73,22 @@ struct Update: AsyncParsableCommand {
         if dryRun || automatic.isEmpty { return }
 
         #if os(macOS)
-        if !yes, !confirm("Running apps will be asked to quit; previous versions go to the Trash. Install?") {
+        if !yes, !confirm("Previous versions go to the Trash; you'll be asked before open apps are quit. Install?") {
             return print("Nothing installed.")
         }
-        let engine = UpdateEngine(confirmSigner: Self.askAboutSigner)
+        let engine = UpdateEngine(confirmSigner: Self.askAboutSigner, confirmQuit: quitConfirmer(yes: yes))
         var failed = 0
         for plan in automatic {
-            print("\(plan.app.name) \(plan.targetVersion): ", terminator: "")
-            fflush(stdout)
+            print("\(plan.app.name) \(plan.targetVersion):")
+            let printer = InstallPrinter()
             do {
-                let outcome = try await engine.install(plan) { stage in
-                    if stage != .done { print("\(stage.rawValue.lowercased())… ", terminator: ""); fflush(stdout) }
-                }
-                print("\n  \(outcome.message)")
+                let outcome = try await engine.install(plan, progress: { printer.stage($0) }, transfer: { printer.transfer($0) })
+                printer.finish()
+                print("  \(outcome.message)")
             } catch {
+                printer.finish()
                 failed += 1
-                print("\n  failed: \(error.localizedDescription)")
+                print("  failed: \(error.localizedDescription)")
             }
         }
         if failed > 0 { throw ExitCode(1) }
@@ -136,7 +136,7 @@ struct Uninstall: AsyncParsableCommand {
             fail("several apps match \(app): " + found.map(\.path).joined(separator: ", ") + " — use the bundle ID")
         }
         if target.isAppleSystemApp { fail("\(target.name) is part of macOS") }
-        let uninstaller = Uninstaller()
+        let uninstaller = Uninstaller(engine: UpdateEngine(confirmQuit: quitConfirmer(yes: yes)))
         let plan = await uninstaller.plan(for: target, cask: nil, installedCasks: inventory.installedCaskTokens)
         let bytes = ByteCountFormatter.string(fromByteCount: plan.leftoverSize, countStyle: .file)
         print("\(target.name) \(target.displayVersion ?? "") at \(target.path)")

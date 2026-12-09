@@ -40,6 +40,11 @@ final class AppModel {
     var isUpgradingTools = false
     var engine = UpdateEngine()
     var signerQuestion: SignerQuestion?
+    /// "Quit these to continue?" before an update or removal.
+    var quitQuestion: QuitQuestion?
+    /// Installs started by the background agent: nobody is there to ask,
+    /// so apps that are open are left alone (unless you quit without asking).
+    var unattendedInstalls: Set<String> = []
     var uninstallRequest: UninstallRequest?
     var isPreparingUninstall = false
 
@@ -80,6 +85,9 @@ final class AppModel {
         }
         engine.confirmSigner = { [weak self] mismatch in
             await self?.askSigner(mismatch) ?? .deny
+        }
+        engine.confirmQuit = { [weak self] request in
+            await self?.askQuit(request) ?? .cancel
         }
         agent = BackgroundAgent(model: self)
     }

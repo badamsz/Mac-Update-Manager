@@ -56,6 +56,14 @@ private struct GeneralSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
+                Toggle("Quit apps and their background processes without asking", isOn: $settings.quitAppsWithoutAsking)
+            } header: {
+                Text("Installing and removing")
+            } footer: {
+                Text("An app is replaced or removed only once it and the helpers running from it (menu bar agents, updaters, XPC services) have quit. Mac Update Manager asks first unless this is on; either way each is asked to quit normally, so an app with unsaved work can ask you to save it. Automatic updates skip apps that are open unless this is on.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
                 LabeledContent("Version", value: model.currentAppVersion)
                 Toggle("Check for new versions of Mac Update Manager", isOn: $settings.checkAppUpdates)
                 Toggle("Include beta versions", isOn: $settings.appUpdateBetas)

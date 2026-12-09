@@ -42,7 +42,7 @@ extension AppModel {
         }
 
         let automatic = AutoInstallPolicy.plans(for: results, planner: UpdatePlanner(installedCasks: installedCasks), preferences: preferences)
-        if !automatic.isEmpty { install(automatic) }
+        if !automatic.isEmpty { install(automatic, unattended: true) }
         if settings.autoUpgradeFormulae, !upgradableTools.isEmpty { upgradeTools(upgradableTools) }
     }
 

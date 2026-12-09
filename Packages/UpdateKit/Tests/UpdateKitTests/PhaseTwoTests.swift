@@ -140,6 +140,19 @@ final class PhaseTwoTests: XCTestCase {
         XCTAssertEqual(report.candidates[moolticute.id]?.first?.matchStrength, .verified)
     }
 
+    func testMacUpdateManagerRecognizesItself() async throws {
+        let stub = StubFetcher()
+        stub.on("https://github.com/badamsz/Mac-Update-Manager/releases.atom", .init(body: Data("""
+        <feed xmlns="http://www.w3.org/2005/Atom"><entry><link rel="alternate" href="https://github.com/badamsz/Mac-Update-Manager/releases/tag/v0.1.2"/></entry>
+        <entry><link rel="alternate" href="https://github.com/badamsz/Mac-Update-Manager/releases/tag/v0.1.1"/></entry></feed>
+        """.utf8)))
+        let cache = CachedFetcher(fetcher: stub, directory: root.appendingPathComponent("cache"), maxAge: 0)
+        let me = InstalledApp.make("Mac Update Manager", version: "0.1.1", bundleID: SelfUpdate.bundleIdentifier)
+        let report = await GitHubProvider(cache: cache, store: nil).check(Inventory(apps: [me]))
+        XCTAssertEqual(report.candidates[me.id]?.first?.version, "0.1.2")
+        XCTAssertEqual(report.candidates[me.id]?.first?.matchStrength, .verified)
+    }
+
     // MARK: Preferences
 
     func testPreferencesRoundTripAndTolerateMissingKeys() throws {

@@ -82,3 +82,56 @@ func checkAndPrune(_ inventory: Inventory) async -> CheckRun {
     if pruned.prune(using: run.results) { savePreferences(pruned) }
     return run
 }
+
+#if os(macOS)
+/// How `mum` answers "quit these to continue?": `--yes`, or the app's
+/// "quit without asking" setting, quits; otherwise it asks on a terminal
+/// and leaves everything running when nobody can answer.
+func quitConfirmer(yes: Bool) -> @Sendable (QuitRequest) async -> QuitDecision {
+    let quitWithoutAsking = yes
+        || UserDefaults(suiteName: SelfUpdate.bundleIdentifier)?.bool(forKey: "quitAppsWithoutAsking") == true
+    return { request in
+        if quitWithoutAsking { return .quit }
+        guard isatty(STDIN_FILENO) != 0 else { return .cancel }
+        let lines = request.processes.map { "    \($0.label)" }.joined(separator: "\n")
+        print("\n  \(request.summary)\n\(lines)")
+        let what = request.processes.count == 1 ? "it" : "them"
+        return confirm("  Quit \(what) (unsaved work can still be saved)?") ? .quit : .cancel
+    }
+}
+
+/// Prints an install's stages one per line and, on a terminal, keeps the
+/// download line updated with its progress.
+final class InstallPrinter: @unchecked Sendable {
+    private let lock = NSLock()
+    private let tty = isatty(STDOUT_FILENO) != 0
+    private var downloading = false
+
+    func stage(_ stage: InstallStage) {
+        guard stage != .done else { return }
+        lock.withLock {
+            if downloading, tty { print("") }
+            downloading = stage == .downloading
+            print("  \(stage.rawValue.lowercased())…", terminator: downloading && tty ? "" : "\n")
+            fflush(stdout)
+        }
+    }
+
+    func transfer(_ progress: TransferProgress) {
+        guard tty else { return }
+        lock.withLock {
+            guard downloading else { return }
+            print("\r\u{1B}[2K  downloading… \(progress.summary)", terminator: "")
+            fflush(stdout)
+        }
+    }
+
+    /// Ends a download line left open.
+    func finish() {
+        lock.withLock {
+            if downloading, tty { print("") }
+            downloading = false
+        }
+    }
+}
+#endif

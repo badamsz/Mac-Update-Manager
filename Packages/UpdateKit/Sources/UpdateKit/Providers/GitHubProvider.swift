@@ -93,6 +93,10 @@ public struct GitHubProvider: UpdateProvider {
         if let repo = pref.githubRepository, repo.contains("/") {
             return RepositoryHint(repository: repo, tagPrefix: pref.githubTagPrefix, strength: .verified, origin: "your mapping")
         }
+        // Mac Update Manager itself: its own releases (see SelfUpdate).
+        if app.bundleIdentifier == SelfUpdate.bundleIdentifier {
+            return RepositoryHint(repository: SelfUpdate.repository, tagPrefix: nil, strength: .verified, origin: "Mac Update Manager's releases")
+        }
         if app.hasElectronUpdater {
             let configURL = URL(fileURLWithPath: app.path).appendingPathComponent("Contents/Resources/app-update.yml")
             if let text = try? String(contentsOf: configURL, encoding: .utf8),

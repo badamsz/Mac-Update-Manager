@@ -17,7 +17,7 @@ struct AppDetailView: View {
                 } else if let state = model.installStates[result.id] {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Install").font(.headline)
-                        InstallStateLabel(state: state, showsDetail: true)
+                        InstallStateLabel(state: state, transfer: model.installs.transfers[result.id], showsDetail: true)
                     }
                 }
                 if !result.candidates.isEmpty { sources }

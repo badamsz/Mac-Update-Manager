@@ -105,7 +105,7 @@ struct AppUpdateBanner: View {
                 Image(systemName: "sparkles")
                 if let state = model.appUpdateState, state.isPending {
                     Text("Updating Mac Update Manager to \(release.version)…")
-                    ProgressView().controlSize(.small)
+                    InstallStateLabel(state: state, transfer: model.appUpdateTransfer)
                 } else if case let .failed(message)? = model.appUpdateState {
                     Text("Mac Update Manager \(release.version) couldn't be installed: \(message)").lineLimit(2)
                     Spacer()

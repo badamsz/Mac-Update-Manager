@@ -199,4 +199,39 @@ final class PackageCleanupTests: XCTestCase {
         XCTAssertEqual(steps[7], "/usr/sbin/pkgutil --forget 'p' >/dev/null 2>&1")
         XCTAssertEqual(steps.last, "true")
     }
+
+    /// Jump Desktop Connect: two audio drivers outside the app, and an
+    /// uninstall script inside it.
+    func testJumpDesktopConnectLayout() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("jump-\(UUID().uuidString)", isDirectory: true)
+        let resources = root.appendingPathComponent("Jump Desktop Connect.app/Contents/Resources", isDirectory: true)
+        try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+        try Data("#!/bin/sh\n".utf8).write(to: resources.appendingPathComponent("uninstall_mac.sh"))
+        try Data("#!/bin/sh\n".utf8).write(to: resources.appendingPathComponent("uninstall_mac_legacy.sh"))
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        var app = InstalledApp.make("Jump Desktop Connect", version: "9")
+        app.path = root.appendingPathComponent("Jump Desktop Connect.app").path
+
+        // (The app's own files are left out: the app sits in a temporary folder here.)
+        let files = """
+        Library/Audio/Plug-Ins/HAL/JumpAudio.driver/Contents/Info.plist
+        Library/Audio/Plug-Ins/HAL/JumpAudio.driver/Contents/MacOS/JumpAudio
+        Library/Audio/Plug-Ins/HAL/JumpAudioMic.driver/Contents/Info.plist
+        Library/Audio/Plug-Ins/HAL/JumpAudioMic.driver/Contents/MacOS/JumpAudioMic
+        """
+        let inspector = PackageInspector(pkgutil: { args in
+            if args.starts(with: ["--only-files", "--files"]) { return files }
+            if args.first == "--pkg-info" { return "volume: /\nlocation: \nversion: 9\n" }
+            if args.first == "--file-info", args.last == app.path { return "pkgid: com.p5sys.jump.connect\n" }
+            return "pkgid: com.p5sys.jump.connect\n"
+        }, fileExists: { _ in true }, launchFolders: [])
+        let found = await inspector.cleanup(for: app)
+        let cleanup = try XCTUnwrap(found)
+        XCTAssertEqual(cleanup.items.map(\.path), ["/Library/Audio/Plug-Ins/HAL/JumpAudio.driver", "/Library/Audio/Plug-Ins/HAL/JumpAudioMic.driver"])
+        XCTAssertEqual(Set(cleanup.items.map(\.kind)), [.plugin])
+        XCTAssertEqual(cleanup.vendorUninstallers.map { ($0 as NSString).lastPathComponent }.sorted(), ["uninstall_mac.sh", "uninstall_mac_legacy.sh"])
+        let script = resources.appendingPathComponent("uninstall_mac.sh").path
+        XCTAssertEqual(PackageCleanup.uninstallCommand(for: script), "sudo /bin/sh \(Shell.quote(script))")
+        XCTAssertNil(PackageCleanup.uninstallCommand(for: "/Applications/Uninstall Acme.app"), "apps are opened")
+    }
 }

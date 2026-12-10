@@ -117,11 +117,28 @@ private struct PackageSection: View {
                 .font(.callout)
 
             ForEach(package.vendorUninstallers, id: \.self) { path in
-                HStack {
-                    Text("The developer's own uninstaller may remove it more thoroughly.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Open \(((path as NSString).lastPathComponent as NSString).deletingPathExtension)") { openUninstaller(path) }
+                if let command = PackageCleanup.uninstallCommand(for: path) {
+                    // A script: run it in Terminal rather than opening it in an editor.
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("The developer's own uninstaller may remove it more thoroughly. Run it in Terminal:")
+                            .font(.caption).foregroundStyle(.secondary)
+                        HStack {
+                            Text(command).font(.caption.monospaced()).textSelection(.enabled)
+                                .lineLimit(2).truncationMode(.middle)
+                            Spacer()
+                            Button("Copy") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(command, forType: .string)
+                            }
+                        }
+                    }
+                } else {
+                    HStack {
+                        Text("The developer's own uninstaller may remove it more thoroughly.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Open \(((path as NSString).lastPathComponent as NSString).deletingPathExtension)") { openUninstaller(path) }
+                    }
                 }
             }
 

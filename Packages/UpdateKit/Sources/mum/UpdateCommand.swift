@@ -186,7 +186,8 @@ struct Uninstall: AsyncParsableCommand {
             print("  Installed by the package \(receipt.id)\(receipt.version.map { " \($0)" } ?? "").")
         }
         for path in cleanup.vendorUninstallers {
-            print("  The developer's uninstaller may remove it more thoroughly: open \(Shell.quote(path))")
+            let run = PackageCleanup.uninstallCommand(for: path) ?? "open \(Shell.quote(path))"
+            print("  The developer's uninstaller may remove it more thoroughly: \(run)")
         }
         for group in cleanup.groups {
             print("  \(group.kind.title):")

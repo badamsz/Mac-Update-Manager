@@ -261,8 +261,17 @@ public struct PackageCleanup: Sendable, Hashable, Codable {
     static func isUninstaller(_ path: String) -> Bool {
         let name = (path as NSString).lastPathComponent.lowercased()
         guard !name.hasPrefix("._") else { return false }
-        return (name.hasSuffix(".app") || name.hasSuffix(".command") || name.hasSuffix(".tool"))
+        return (name.hasSuffix(".app") || name.hasSuffix(".command") || name.hasSuffix(".tool") || name.hasSuffix(".sh"))
             && (name.contains("uninstall") || name.contains("remove"))
+    }
+
+    /// For an uninstaller that's a script, the Terminal command that runs
+    /// it (they usually need administrator rights); nil for apps, which are
+    /// opened. Jump Desktop Connect ships Contents/Resources/uninstall_mac.sh.
+    public static func uninstallCommand(for path: String) -> String? {
+        let ext = (path as NSString).pathExtension.lowercased()
+        guard ["sh", "command", "tool"].contains(ext) else { return nil }
+        return "sudo /bin/sh \(Shell.quote(path))"
     }
 
     // MARK: Removing

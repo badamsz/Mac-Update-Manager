@@ -200,7 +200,8 @@ public struct PackageCleanup: Sendable, Hashable, Codable {
             if usable(root) { return root }
             break
         }
-        for n in 1...parts.count where bundleExtensions.contains((parts[n - 1] as NSString).pathExtension.lowercased()) {
+        for n in 1...parts.count where !parts[n - 1].hasPrefix("._")
+            && bundleExtensions.contains((parts[n - 1] as NSString).pathExtension.lowercased()) {
             let root = prefix(n)
             if usable(root) { return root }
         }
@@ -209,6 +210,8 @@ public struct PackageCleanup: Sendable, Hashable, Codable {
     }
 
     static func kind(of path: String) -> PackageItem.Kind {
+        // "._Name.app" is a file of extra metadata (AppleDouble), not an app.
+        if (path as NSString).lastPathComponent.hasPrefix("._") { return .supportFile }
         let ext = (path as NSString).pathExtension.lowercased()
         if ["kext", "systemextension", "dext"].contains(ext) || path.hasPrefix("/Library/Extensions/")
             || path.hasPrefix("/Library/DriverExtensions/") { return .systemExtension }
@@ -257,6 +260,7 @@ public struct PackageCleanup: Sendable, Hashable, Codable {
 
     static func isUninstaller(_ path: String) -> Bool {
         let name = (path as NSString).lastPathComponent.lowercased()
+        guard !name.hasPrefix("._") else { return false }
         return (name.hasSuffix(".app") || name.hasSuffix(".command") || name.hasSuffix(".tool"))
             && (name.contains("uninstall") || name.contains("remove"))
     }

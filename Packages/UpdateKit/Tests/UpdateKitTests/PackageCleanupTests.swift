@@ -64,6 +64,12 @@ final class PackageCleanupTests: XCTestCase {
         XCTAssertEqual(PackageCleanup.kind(of: "/Library/Extensions/Acme.kext"), .systemExtension)
         XCTAssertEqual(PackageCleanup.kind(of: "/Library/Application Support/Acme"), .supportFile)
         XCTAssertEqual(PackageCleanup.kind(of: "/Applications/Acme/Uninstall Acme.app"), .app)
+        // RevoScan6's package lists "Applications/._RevoScan6.app": metadata, not an app.
+        XCTAssertEqual(PackageCleanup.kind(of: "/Applications/._RevoScan6.app"), .supportFile)
+        XCTAssertEqual(PackageCleanup.itemRoot(for: "/Applications/._RevoScan6.app", appPath: "/Applications/RevoScan6.app"),
+                       "/Applications/._RevoScan6.app")
+        XCTAssertTrue(PackageCleanup.isUninstaller("/Applications/Uninstall Acme.app"))
+        XCTAssertFalse(PackageCleanup.isUninstaller("/Applications/._Uninstall Acme.app"))
     }
 
     /// A fake `pkgutil` for an app installed by one package.

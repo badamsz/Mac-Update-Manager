@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import UpdateKit
 
@@ -8,9 +9,18 @@ struct UninstallSheet: View {
     let plan: UninstallPlan
     @State private var removeData = false
     @State private var excluded = Set<String>()
+    /// What the installer package added: on by default, since its services
+    /// would otherwise keep running code from an app that's gone.
+    @State private var removePackage = true
+    @State private var packageExcluded = Set<String>()
 
     private var chosen: [Leftover] {
         removeData ? plan.leftovers.filter { !excluded.contains($0.path) } : []
+    }
+
+    private var chosenPackageItems: [PackageItem] {
+        guard removePackage, let package = plan.package else { return [] }
+        return package.removableItems.filter { !packageExcluded.contains($0.path) }
     }
 
     var body: some View {
@@ -29,12 +39,11 @@ struct UninstallSheet: View {
                 Text("macOS may ask for your password, since App Store apps belong to the system.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            if let pkg = plan.packageID {
-                Label("Installed by the package \(pkg). Helpers it added (background services, extensions) may remain; use the vendor's uninstaller if it has one.",
-                      systemImage: "exclamationmark.triangle")
-                    .font(.callout)
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
+            if let package = plan.package {
+                PackageSection(package: package, removePackage: $removePackage, excluded: $packageExcluded) { uninstaller in
+                    model.cancelUninstall()
+                    NSWorkspace.shared.open(URL(fileURLWithPath: uninstaller))
+                }
             }
 
             if plan.leftovers.isEmpty {
@@ -76,7 +85,9 @@ struct UninstallSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { model.cancelUninstall() }
                     .keyboardShortcut(.cancelAction)
-                Button("Uninstall", role: .destructive) { model.uninstall(plan, removing: chosen) }
+                Button("Uninstall", role: .destructive) {
+                    model.uninstall(plan, removing: chosen, packageItems: chosenPackageItems)
+                }
                     .keyboardShortcut(.defaultAction)
             }
         }
@@ -86,5 +97,67 @@ struct UninstallSheet: View {
 
     private func size(_ bytes: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+}
+
+/// "Installed by the package …": the vendor's uninstaller, if any, and what
+/// the package added outside the app, grouped, with shared items and system
+/// extensions shown but left alone.
+private struct PackageSection: View {
+    let package: PackageCleanup
+    @Binding var removePackage: Bool
+    @Binding var excluded: Set<String>
+    let openUninstaller: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            let receipt = package.receipts.first
+            Label(receipt.map { "Installed by the package \($0.id)\($0.version.map { " \($0)" } ?? "")." }
+                  ?? "Background services run code from this app.", systemImage: "shippingbox")
+                .font(.callout)
+
+            ForEach(package.vendorUninstallers, id: \.self) { path in
+                HStack {
+                    Text("The developer's own uninstaller may remove it more thoroughly.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Open \(((path as NSString).lastPathComponent as NSString).deletingPathExtension)") { openUninstaller(path) }
+                }
+            }
+
+            if !package.removableItems.isEmpty {
+                Toggle("Also remove what its installer added (\(package.removableItems.count) item\(package.removableItems.count == 1 ? "" : "s"); asks for your password)",
+                       isOn: $removePackage)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(package.groups) { group in
+                        Text(group.kind.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        ForEach(group.items) { item in
+                            if item.isRemovable {
+                                Toggle(isOn: Binding(
+                                    get: { !excluded.contains(item.path) },
+                                    set: { if $0 { excluded.remove(item.path) } else { excluded.insert(item.path) } }
+                                )) {
+                                    Text(item.path).font(.callout).lineLimit(1).truncationMode(.middle)
+                                        .help(item.label.map { "\(item.path)\nlaunchd job \($0), stopped first" } ?? item.path)
+                                }
+                                .disabled(!removePackage)
+                            } else {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Label(item.path, systemImage: "lock").font(.callout).lineLimit(1).truncationMode(.middle)
+                                    if let reason = item.keptReason {
+                                        Text(reason).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 160)
+            .opacity(removePackage || package.removableItems.isEmpty ? 1 : 0.5)
+        }
     }
 }

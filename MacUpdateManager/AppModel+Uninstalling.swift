@@ -25,14 +25,14 @@ extension AppModel {
         uninstallRequest = nil
     }
 
-    func uninstall(_ plan: UninstallPlan, removing leftovers: [Leftover]) {
+    func uninstall(_ plan: UninstallPlan, removing leftovers: [Leftover], packageItems: [PackageItem] = []) {
         uninstallRequest = nil
         let id = plan.app.id
         guard installs.begin(id, .removing) else { return }
         let uninstaller = Uninstaller(engine: engine)
         Task {
             do {
-                let outcome = try await uninstaller.uninstall(plan, removing: leftovers)
+                let outcome = try await uninstaller.uninstall(plan, removing: leftovers, packageItems: packageItems)
                 if let run { replaceRun(run.merging(nil, changed: [plan.app.path], present: Set(results.map(\.app.path)))) }
                 installs.remove(id)
                 if selection == id { selection = nil }

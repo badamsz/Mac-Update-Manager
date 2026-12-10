@@ -6,6 +6,10 @@ The release workflow publishes the section for each tag as its GitHub release no
 
 ## [Unreleased]
 
+### Added
+
+- **Cleaner removal of apps from installer packages.** When an installer package put an app in place, Uninstall now reads the package's receipt and lists what it added outside the app — background services, helper tools, command-line tools, plug-ins and support folders — along with background jobs its setup script added. They're removed with the app by default, with one password prompt: background services are stopped first, everything goes to the Trash, and the package's receipt is removed once nothing it lists is left. Files another package also uses, and system extensions, are shown but left alone. If the developer ships its own uninstaller, you're offered that first. `mum uninstall` lists the same items and takes `--package`.
+
 ## [0.1.3] - 2026-12-09
 
 Fixes updates getting stuck at "Downloading" in 0.1.2. If you're on 0.1.2, download this version from this page once — 0.1.2 can't update itself to it — and quit 0.1.2 first if a download is stuck.

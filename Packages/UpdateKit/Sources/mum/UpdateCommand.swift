@@ -120,12 +120,18 @@ struct Update: AsyncParsableCommand {
 struct Uninstall: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Remove an app (to the Trash, or with Homebrew if it installed it).",
-        discussion: "Without --zap, you're asked whether to also move the app's settings and data to the Trash."
+        discussion: """
+        Without --zap, you're asked whether to also move the app's settings and data to the Trash. \
+        For an app an installer package put there, what the package added outside the app (background \
+        services, helper tools, support files) is listed too; without --package you're asked whether \
+        to remove it (one administrator prompt). Files other packages share, and system extensions, are left alone.
+        """
     )
 
     @OptionGroup var scan: ScanOptions
     @Argument(help: "The app to remove.") var app: String
     @Flag(help: "Also move its settings and data in ~/Library to the Trash.") var zap = false
+    @Flag(help: "Also remove what its installer package added (stops its background services; asks for your password).") var package = false
     @Flag(help: "Show what would be removed; change nothing.") var dryRun = false
     @Flag(name: [.customShort("y"), .long], help: "Don't ask.") var yes = false
 
@@ -141,7 +147,7 @@ struct Uninstall: AsyncParsableCommand {
         let bytes = ByteCountFormatter.string(fromByteCount: plan.leftoverSize, countStyle: .file)
         print("\(target.name) \(target.displayVersion ?? "") at \(target.path)")
         print("  \(plan.summary)")
-        if let pkg = plan.packageID { print("  Installed by the package \(pkg); helpers it added may remain.") }
+        if let cleanup = plan.package { Self.describe(cleanup) }
         if plan.leftovers.isEmpty {
             print("  No settings or data found in ~/Library.")
         } else {
@@ -152,19 +158,43 @@ struct Uninstall: AsyncParsableCommand {
         }
         if dryRun { return }
         var removeData = zap
+        let removable = plan.package?.removableItems ?? []
+        var removePackage = package
         if !yes {
             guard confirm("Uninstall \(target.name)?") else { return print("Nothing removed.") }
             if !plan.leftovers.isEmpty && !zap {
                 removeData = confirm("Also move its settings and data (\(bytes)) to the Trash?")
             }
+            if !removable.isEmpty && !package {
+                removePackage = confirm("Also remove the \(removable.count) item\(removable.count == 1 ? "" : "s") its installer added (asks for your password)?")
+            }
         }
         do {
-            print(try await uninstaller.uninstall(plan, removing: removeData ? plan.leftovers : []).message)
+            print(try await uninstaller.uninstall(plan, removing: removeData ? plan.leftovers : [],
+                                                  packageItems: removePackage ? removable : []).message)
         } catch {
             fail(error.localizedDescription, code: 1)
         }
         #else
         print("Uninstalling needs macOS.")
         #endif
+    }
+
+    /// What the installer package added, grouped, with what stays and why.
+    static func describe(_ cleanup: PackageCleanup) {
+        if let receipt = cleanup.receipts.first {
+            print("  Installed by the package \(receipt.id)\(receipt.version.map { " \($0)" } ?? "").")
+        }
+        for path in cleanup.vendorUninstallers {
+            print("  The developer's uninstaller may remove it more thoroughly: open \(Shell.quote(path))")
+        }
+        for group in cleanup.groups {
+            print("  \(group.kind.title):")
+            for item in group.items {
+                let job = item.label.map { "  (launchd \($0))" } ?? ""
+                let kept = item.isRemovable ? "" : "  — kept: \(item.keptReason ?? "")"
+                print("    \(item.path)\(job)\(kept)")
+            }
+        }
     }
 }

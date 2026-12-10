@@ -99,14 +99,17 @@ final class QuitAndProgressTests: XCTestCase {
     }
 
     func testReporterFromManyThreads() {
-        let lock = NSLock()
-        var last: TransferProgress?
-        let reporter = TransferReporter(interval: 0) { p in lock.lock(); last = p; lock.unlock() }
+        final class Last: @unchecked Sendable {
+            let lock = NSLock()
+            var value: TransferProgress?
+        }
+        let last = Last()
+        let reporter = TransferReporter(interval: 0) { p in last.lock.lock(); last.value = p; last.lock.unlock() }
         DispatchQueue.concurrentPerform(iterations: 200) { i in
             reporter.record(TransferProgress(received: Int64(i), expected: 199))
         }
         reporter.record(TransferProgress(received: 199, expected: 199))
-        lock.lock(); defer { lock.unlock() }
-        XCTAssertNotNil(last)
+        last.lock.lock(); defer { last.lock.unlock() }
+        XCTAssertNotNil(last.value)
     }
 }

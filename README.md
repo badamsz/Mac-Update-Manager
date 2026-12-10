@@ -32,7 +32,7 @@ History is kept in `~/Library/Application Support/com.badamsz.MacUpdateManager/h
 
 ## Uninstalling
 
-**Uninstall…** (in the inspector, or right-click an app) removes an app. Apps Homebrew installed are removed with `brew uninstall --cask`; others go to the Trash, so **Restore** in History can put them back. Optionally, their settings and data in `~/Library` (found by bundle ID and from the Homebrew cask's list) go to the Trash too — you pick which. Apps an installer package put in place get a warning that helpers it added may remain. Homebrew formulae can be uninstalled from Command-Line Tools. From the command line: `mum uninstall APP [--zap]`, `mum brew uninstall FORMULA`.
+**Uninstall…** (in the inspector, or right-click an app) removes an app. Apps Homebrew installed are removed with `brew uninstall --cask`; others go to the Trash, so **Restore** in History can put them back. Optionally, their settings and data in `~/Library` (found by bundle ID and from the Homebrew cask's list) go to the Trash too — you pick which. For apps an installer package put in place, Mac Update Manager reads the package's receipt (`pkgutil`) and lists what it added outside the app — background services (launch daemons and agents), privileged helper tools, command-line tools, plug-ins and support folders — plus launch jobs a setup script added that run the app's code. They're removed with it by default, with one password prompt: background services are stopped first, everything goes to the Trash, and the receipt is forgotten once nothing it lists is left. Files another package also installed, and system extensions, are shown but left alone, and if the developer ships an uninstaller you're offered that first. Restore in History puts back only the app. Homebrew formulae can be uninstalled from Command-Line Tools. From the command line: `mum uninstall APP [--zap] [--package]`, `mum brew uninstall FORMULA`.
 
 ## Ignoring apps and versions
 
@@ -110,6 +110,7 @@ mum history                  # past updates
 mum restore 1                # put back the version before update 1
 mum brew upgrade --all       # upgrade outdated Homebrew formulae (or name them)
 mum uninstall Foo --zap      # remove an app and its settings (to the Trash)
+mum uninstall Foo --dry-run  # what it and its installer package would remove
 mum permissions              # is App Management on for this terminal?
 mum help update              # every command has --help; mum --generate-completion-script zsh for completions
 mum macos                    # macOS updates from Software Update (information only)

@@ -582,42 +582,44 @@ public struct UpdateEngine: Sendable {
     }
 }
 /// Reports a download's progress from its task's `progress`, throttled.
+///
+/// No lock may be held while calling `observe`: with `.initial` it calls
+/// the handler right away, on this thread. (0.1.2 held one, so the first
+/// report waited on it forever and every download hung.)
 final class DownloadObserver: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    private let report: @Sendable (TransferProgress) -> Void
+    private let reporter: TransferReporter
     private let lock = NSLock()
-    private var throttle = TransferProgress.Throttle()
     private var observation: NSKeyValueObservation?
     private weak var task: URLSessionTask?
 
     init(report: @escaping @Sendable (TransferProgress) -> Void) {
-        self.report = report
+        reporter = TransferReporter(report: report)
     }
 
     func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
-        lock.withLock {
-            self.task = task
-            observation = task.progress.observe(\.completedUnitCount, options: [.initial, .new]) { [weak self, weak task] _, _ in
-                guard let self, let task else { return }
-                self.send(task)
-            }
+        let observation = task.progress.observe(\.completedUnitCount, options: [.initial, .new]) { [weak self, weak task] _, _ in
+            guard let self, let task else { return }
+            self.send(task)
         }
+        lock.lock()
+        self.task = task
+        self.observation = observation
+        lock.unlock()
     }
 
     private func send(_ task: URLSessionTask) {
         let expected = task.countOfBytesExpectedToReceive
-        let progress = TransferProgress(received: task.countOfBytesReceived,
-                                        expected: expected == NSURLSessionTransferSizeUnknown ? nil : expected)
-        let shouldReport = lock.withLock { throttle.shouldReport(progress) }
-        if shouldReport { report(progress) }
+        reporter.record(TransferProgress(received: task.countOfBytesReceived,
+                                         expected: expected == NSURLSessionTransferSizeUnknown ? nil : expected))
     }
 
     /// The final figures, and no more reports.
     func finish() {
-        let task = lock.withLock { () -> URLSessionTask? in
-            observation?.invalidate()
-            observation = nil
-            return self.task
-        }
+        lock.lock()
+        let observation = self.observation, task = self.task
+        self.observation = nil
+        lock.unlock()
+        observation?.invalidate()
         if let task { send(task) }
     }
 }

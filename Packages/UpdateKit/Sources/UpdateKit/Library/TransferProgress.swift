@@ -70,3 +70,24 @@ public struct TransferProgress: Sendable, Equatable {
         }
     }
 }
+
+/// Passes download progress on, a few times a second. Safe to call from any
+/// thread, and from inside its own `report` closure: the lock only guards
+/// the throttle and is never held while calling out.
+public final class TransferReporter: @unchecked Sendable {
+    private let report: @Sendable (TransferProgress) -> Void
+    private let lock = NSLock()
+    private var throttle: TransferProgress.Throttle
+
+    public init(interval: TimeInterval = 0.25, report: @escaping @Sendable (TransferProgress) -> Void) {
+        self.report = report
+        throttle = TransferProgress.Throttle(interval: interval)
+    }
+
+    public func record(_ progress: TransferProgress, at now: Date = Date()) {
+        lock.lock()
+        let send = throttle.shouldReport(progress, at: now)
+        lock.unlock()
+        if send { report(progress) }
+    }
+}

@@ -79,4 +79,34 @@ final class QuitAndProgressTests: XCTestCase {
         queue.transfer("a", progress)
         XCTAssertNil(queue.transfers["a"], "late reports are ignored")
     }
+
+    func testReporterCanBeCalledFromItsOwnReport() {
+        // The 0.1.2 hang: a report arriving while the lock was held. The
+        // reporter must never hold its lock while calling out.
+        let done = expectation(description: "nested report returns")
+        final class Box: @unchecked Sendable { var reporter: TransferReporter?; var count = 0 }
+        let box = Box()
+        box.reporter = TransferReporter(interval: 0) { progress in
+            box.count += 1
+            if progress.received == 1 { box.reporter?.record(TransferProgress(received: 100, expected: 100)) }
+        }
+        DispatchQueue.global().async {
+            box.reporter?.record(TransferProgress(received: 1, expected: 100))
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 2)
+        XCTAssertEqual(box.count, 2)
+    }
+
+    func testReporterFromManyThreads() {
+        let lock = NSLock()
+        var last: TransferProgress?
+        let reporter = TransferReporter(interval: 0) { p in lock.lock(); last = p; lock.unlock() }
+        DispatchQueue.concurrentPerform(iterations: 200) { i in
+            reporter.record(TransferProgress(received: Int64(i), expected: 199))
+        }
+        reporter.record(TransferProgress(received: 199, expected: 199))
+        lock.lock(); defer { lock.unlock() }
+        XCTAssertNotNil(last)
+    }
 }

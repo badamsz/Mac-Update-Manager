@@ -6,6 +6,10 @@ The release workflow publishes the section for each tag as its GitHub release no
 
 ## [Unreleased]
 
+### Fixed
+
+- **Downloads no longer hang.** In 0.1.2 every update that Mac Update Manager downloads itself (Sparkle, GitHub, Electron and Homebrew downloads) stopped at "Downloading" and never finished, because of a mistake in the new download progress. Homebrew and App Store updates weren't affected. Because self-update downloads the same way, 0.1.2 can't update itself to this version: download it from the release page once.
+
 ## [0.1.2] - 2026-12-09
 
 Updates now show their download progress, and open apps — including the helpers they leave running in the background — are quit only after you say so. This is the first version you can get through self-update: on 0.1.1, choose **Check Now** in Settings › General.

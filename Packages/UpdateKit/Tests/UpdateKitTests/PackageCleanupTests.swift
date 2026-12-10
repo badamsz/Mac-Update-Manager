@@ -81,6 +81,9 @@ final class PackageCleanupTests: XCTestCase {
         Applications/Uninstall Acme VPN.app/Contents/Info.plist
         """
         return PackageInspector(pkgutil: { args in
+            // Like the real pkgutil: --only-files needs --files.
+            if args.contains("--only-files"), !args.contains("--files") { throw ProcessRunner.Failure.exited(tool: "pkgutil", code: 1, output: "Usage: pkgutil") }
+            if args.starts(with: ["--only-files", "--files"]) { return args.last == "com.acme.vpn.pkg" ? files : "" }
             switch (args.first ?? "", args.last ?? "") {
             case ("--file-info", "/Applications/Acme VPN.app"):
                 return "volume: /\npath: /Applications/Acme VPN.app\n\npkgid: com.acme.vpn.pkg\n"
@@ -92,8 +95,6 @@ final class PackageCleanupTests: XCTestCase {
                 return "pkgid: com.acme.vpn.pkg\n"
             case ("--pkg-info", "com.acme.vpn.pkg"):
                 return "package-id: com.acme.vpn.pkg\nversion: 4.2.0\nvolume: /\nlocation: \ninstall-time: 1765000000\n"
-            case ("--only-files", "com.acme.vpn.pkg"):
-                return files
             default:
                 throw ProcessRunner.Failure.exited(tool: "pkgutil", code: 1, output: "No receipt")
             }

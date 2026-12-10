@@ -335,7 +335,8 @@ public struct PackageInspector: Sendable {
             guard let infoText = try? await pkgutil(["--pkg-info", id]) else { continue }
             let info = PackageCleanup.info(fromPkgInfo: infoText)
             receipts.append(.init(id: id, version: info.version, installedAt: info.installedAt))
-            let files = (try? await pkgutil(["--only-files", id]))?.split(separator: "\n").map(String.init) ?? []
+            // `--only-files` only modifies `--files`; on its own pkgutil prints its usage.
+            let files = (try? await pkgutil(["--only-files", "--files", id]))?.split(separator: "\n").map(String.init) ?? []
             for item in PackageCleanup.items(files: files, base: info.base, appPath: app.path, packageID: id)
             where fileExists(item.path) && !items.contains(where: { $0.path == item.path }) {
                 items.append(item)

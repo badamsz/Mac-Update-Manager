@@ -6,10 +6,18 @@ The release workflow publishes the section for each tag as its GitHub release no
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-10
+
+Uninstalling now cleans up what an app's installer package left behind, and MacPorts users get their ports alongside their apps. If you're on 0.1.3, this update arrives through self-update.
+
 ### Added
 
 - **MacPorts.** If MacPorts is installed, a new **Ports** section lists your ports, outdated ones first, with their variants and whether each came in as a dependency. Upgrade one, several or all, or uninstall one — each asks for your password once, since MacPorts runs as an administrator. MacPorts only sees new versions after its ports tree is synced, so the section shows when that last happened and offers **Sync Ports Tree**. Apps MacPorts installed in /Applications/MacPorts now show as **Updated by MacPorts** and are left to MacPorts, instead of being offered other downloads. `mum ports` lists, upgrades, uninstalls and syncs from the terminal.
 - **Cleaner removal of apps from installer packages.** When an installer package put an app in place, Uninstall now reads the package's receipt and lists what it added outside the app — background services, helper tools, command-line tools, plug-ins and support folders — along with background jobs its setup script added. They're removed with the app by default, with one password prompt: background services are stopped first, everything goes to the Trash, and the package's receipt is removed once nothing it lists is left. Files another package also uses, and system extensions, are shown but left alone. If the developer ships its own uninstaller, you're offered that first — or, when it's a script, the Terminal command to run it. `mum uninstall` lists the same items and takes `--package`.
+
+### Fixed
+
+- **Settings and data are counted once.** When uninstalling, a folder inside another listed folder (for example a cache inside an app's cache folder) was listed separately and its size counted twice.
 
 ## [0.1.3] - 2026-12-09
 
@@ -71,7 +79,8 @@ The first release of Mac Update Manager: find updates for your Mac apps and Home
 - **Stay informed:** optional background checks, menu-bar status, notifications, and automatic updates for eligible apps.
 - **Review and control matches:** confirm or reject matches, ignore apps or versions, follow beta channels, and set GitHub or Homebrew sources.
 
-[Unreleased]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.0...v0.1.1

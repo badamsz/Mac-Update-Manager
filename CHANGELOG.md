@@ -6,9 +6,13 @@ The release workflow publishes the section for each tag as its GitHub release no
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-09
+
+Fixes updates getting stuck at "Downloading" in 0.1.2. If you're on 0.1.2, download this version from this page once — 0.1.2 can't update itself to it — and quit 0.1.2 first if a download is stuck.
+
 ### Fixed
 
-- **Downloads no longer hang.** In 0.1.2 every update that Mac Update Manager downloads itself (Sparkle, GitHub, Electron and Homebrew downloads) stopped at "Downloading" and never finished, because of a mistake in the new download progress. Homebrew and App Store updates weren't affected. Because self-update downloads the same way, 0.1.2 can't update itself to this version: download it from the release page once.
+- **Downloads no longer hang.** In 0.1.2 every update that Mac Update Manager downloads itself (from Sparkle, GitHub, Electron or a Homebrew cask's download link) stopped at "Downloading" and never finished, because of a mistake in the new download progress. Updates run by `brew upgrade` and the App Store weren't affected. Because self-update downloads the same way, 0.1.2 can't update itself to this version: download it from the release page once.
 
 ## [0.1.2] - 2026-12-09
 
@@ -62,7 +66,8 @@ The first release of Mac Update Manager: find updates for your Mac apps and Home
 - **Stay informed:** optional background checks, menu-bar status, notifications, and automatic updates for eligible apps.
 - **Review and control matches:** confirm or reject matches, ignore apps or versions, follow beta channels, and set GitHub or Homebrew sources.
 
-[Unreleased]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/badamsz/Mac-Update-Manager/releases/tag/v0.1.0

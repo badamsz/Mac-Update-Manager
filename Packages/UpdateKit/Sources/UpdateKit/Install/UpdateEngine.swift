@@ -43,19 +43,12 @@ public enum InstallError: LocalizedError {
     }
 }
 
-/// Runs a shell command as an administrator (asks for a password).
-public protocol PrivilegedRunner: Sendable {
-    func run(_ command: String, prompt: String) async throws
-}
-
 /// The standard macOS password prompt, through AppleScript.
 public struct AppleScriptPrivilegedRunner: PrivilegedRunner {
     public init() {}
 
     public func run(_ command: String, prompt: String) async throws {
-        let escaped = command.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-        let promptText = prompt.replacingOccurrences(of: "\"", with: "'")
-        let source = "do shell script \"\(escaped)\" with prompt \"\(promptText)\" with administrator privileges"
+        let source = ProcessPrivilegedRunner.appleScript(command, prompt: prompt)
         try await MainActor.run {
             var error: NSDictionary?
             guard let script = NSAppleScript(source: source) else { throw InstallError.commandFailed("Could not prepare the administrator prompt.") }

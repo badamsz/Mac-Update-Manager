@@ -9,6 +9,7 @@ public enum LibrarySection: String, CaseIterable, Identifiable, Hashable, Sendab
     case ignored = "Ignored"
     case history = "History"
     case tools = "Command-Line Tools"
+    case ports = "Ports"
 
     public var id: Self { self }
 }
@@ -26,7 +27,8 @@ extension UpdateStatus {
         case .unsupported: 3
         case .upToDate: 4
         case .system: 5
-        case .ignored: 6
+        case .managed: 6
+        case .ignored: 7
         }
     }
 }
@@ -53,7 +55,7 @@ public enum ResultList {
         case .all: results
         case .unsupported: results.filter { $0.status == .unsupported || $0.status == .unknown }
         case .ignored: results.filter { $0.status == .ignored }
-        case .tools, .history: []
+        case .tools, .ports, .history: []
         }
         let query = search.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return inSection }
@@ -70,6 +72,13 @@ public enum ResultList {
         return list.sorted { ($0.isOutdated ? 0 : 1, $0.name) < ($1.isOutdated ? 0 : 1, $1.name) }
     }
 
+    /// Ports matching the search, outdated first, then by name.
+    public static func ports(_ ports: [PortResult], search: String = "") -> [PortResult] {
+        let query = search.trimmingCharacters(in: .whitespaces)
+        let list = query.isEmpty ? ports : ports.filter { $0.name.localizedCaseInsensitiveContains(query) }
+        return list.sorted { ($0.isOutdated ? 0 : 1, $0.name) < ($1.isOutdated ? 0 : 1, $1.name) }
+    }
+
     /// The menu bar's list: updates first, then guesses, then installed ones.
     public static func menuBar(_ results: [AppCheckResult], keeping: Set<String> = []) -> [AppCheckResult] {
         self.results(results, in: .updates, keeping: keeping)
@@ -83,10 +92,11 @@ public enum ResultList {
         public var unsupported = 0
         public var ignored = 0
         public var outdatedTools = 0
+        public var outdatedPorts = 0
         /// Real updates only (no guesses), for the menu bar badge.
         public var pending = 0
 
-        public init(results: [AppCheckResult], tools: [CLIToolResult]) {
+        public init(results: [AppCheckResult], tools: [CLIToolResult], ports: [PortResult] = []) {
             for r in results {
                 if r.status.isActionable { updates += 1 }
                 if r.status == .updateAvailable { pending += 1 }
@@ -95,6 +105,7 @@ public enum ResultList {
                 if r.status == .ignored { ignored += 1 }
             }
             outdatedTools = tools.filter(\.isOutdated).count
+            outdatedPorts = ports.filter(\.isOutdated).count
         }
     }
 }

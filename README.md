@@ -10,6 +10,7 @@ Where [Latest](https://github.com/mangerlahn/Latest) only knows Mac App Store an
 | Sparkle | `SUFeedURL` in the app's `Info.plist` |
 | Homebrew casks | Bundle ID or `.app` name in the cask catalog, or installed by Homebrew |
 | Homebrew formulae | `brew info --installed` (command-line tools) |
+| MacPorts ports | `port installed` / `port outdated`, when MacPorts is installed |
 | Electron updater | `app-update.yml` in the bundle; reads the feed's `latest-mac.yml` |
 | GitHub Releases | Repo from your mapping, the Electron config or the cask (Mac Update Manager itself uses its own repository); read from the repo's releases Atom feed (no token, no rate limit) |
 | winget catalog | Bundled [winget-go](https://github.com/badamsz/winget-go) helper (`winget-go lookup`), only for apps nothing else recognises; exact-name matches, shown as Windows versions and never enough for "update available" on their own. A GitHub repository named in the winget manifest is checked too. |
@@ -45,6 +46,10 @@ Settings › GitHub takes a personal access token (fine-grained, public reposito
 ## Updating Mac Update Manager
 
 Mac Update Manager updates itself from this repository's GitHub releases. Each background check asks the GitHub API for the newest release (betas only if you turn on **Include beta versions** in Settings › General); a new version shows above the list, in the menu bar menu and as a notification, with its release notes, **Install and Relaunch**, **Skip This Version** and **Later**. **Mac Update Manager › Check for a New Version of Mac Update Manager…** checks right away. The `MacUpdateManager-<version>.zip` asset is checked against GitHub's SHA-256, then the code signature, Team ID, bundle ID and version, like any other update; the old copy goes to the Trash (and can be restored from History) and the app relaunches. Run it from Applications — a copy opened straight from Downloads or a disk image can't replace itself.
+
+## MacPorts
+
+If MacPorts is installed (`/opt/local/bin/port`), a **Ports** section lists your ports, outdated ones first, with their variants and whether you asked for them or they came in as dependencies. **Upgrade** a row, several from the right-click menu, or **Upgrade All**; **Uninstall** is in the right-click menu (MacPorts refuses if other ports depend on it). MacPorts runs as root, so each of these asks for your password once, and an upgrade can take a while when MacPorts builds from source. `port outdated` only knows versions the local ports tree has, so the section shows when the tree was last synced and offers **Sync Ports Tree** (`port selfupdate`). Apps MacPorts installed in `/Applications/MacPorts` show as **Updated by MacPorts** and are never updated or removed any other way, so MacPorts' records stay right. From the command line: `mum ports`, `mum ports upgrade --all`, `mum ports uninstall PORT`, `mum ports sync`.
 
 ## Menu bar and background checks
 
@@ -109,6 +114,9 @@ mum update --all             # install every update it can
 mum history                  # past updates
 mum restore 1                # put back the version before update 1
 mum brew upgrade --all       # upgrade outdated Homebrew formulae (or name them)
+mum ports                    # outdated MacPorts ports (--all for every port)
+mum ports sync               # sudo port selfupdate, so new versions show
+mum ports upgrade --all      # sudo port upgrade, in the terminal
 mum uninstall Foo --zap      # remove an app and its settings (to the Trash)
 mum uninstall Foo --dry-run  # what it and its installer package would remove
 mum permissions              # is App Management on for this terminal?

@@ -222,7 +222,6 @@ final class PackageCleanupTests: XCTestCase {
         let inspector = PackageInspector(pkgutil: { args in
             if args.starts(with: ["--only-files", "--files"]) { return files }
             if args.first == "--pkg-info" { return "volume: /\nlocation: \nversion: 9\n" }
-            if args.first == "--file-info", args.last == app.path { return "pkgid: com.p5sys.jump.connect\n" }
             return "pkgid: com.p5sys.jump.connect\n"
         }, fileExists: { _ in true }, launchFolders: [])
         let found = await inspector.cleanup(for: app)

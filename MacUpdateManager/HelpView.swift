@@ -32,7 +32,7 @@ struct HelpView: View {
 }
 
 enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
-    case start, menuBar, sources, review, installing, uninstalling, safety, appManagement, history, homebrew, commandLine, selfUpdate, files, troubleshooting
+    case start, menuBar, sources, review, installing, uninstalling, safety, appManagement, history, homebrew, macPorts, commandLine, selfUpdate, files, troubleshooting
 
     var id: Self { self }
 
@@ -48,6 +48,7 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
         case .appManagement: "App Management Permission"
         case .history: "History and Restore"
         case .homebrew: "Homebrew Command-Line Tools"
+        case .macPorts: "MacPorts"
         case .commandLine: "The mum Command"
         case .selfUpdate: "Updating Mac Update Manager"
         case .files: "Settings and Files"
@@ -67,6 +68,7 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
         case .appManagement: "hand.raised"
         case .history: "clock.arrow.circlepath"
         case .homebrew: "terminal"
+        case .macPorts: "shippingbox"
         case .commandLine: "chevron.left.forwardslash.chevron.right"
         case .selfUpdate: "arrow.triangle.2.circlepath.circle"
         case .files: "folder"
@@ -132,6 +134,12 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
         case .homebrew: [
             "**Command-Line Tools** lists your Homebrew formulae, with outdated ones first. Click **Upgrade** on a row, right-click several, or use **Upgrade All**. Pinned formulae are left alone.",
             "Upgrades run `brew upgrade --formula` one formula at a time and are recorded in History.",
+        ]
+        case .macPorts: [
+            "If MacPorts is installed, the **Ports** section lists your ports with outdated ones first, their variants, and whether each came in as a dependency. **Upgrade** a row, right-click several, or use **Upgrade All**; right-click to **Uninstall** (MacPorts refuses if other ports depend on it).",
+            "MacPorts runs as an administrator, so each upgrade, removal or sync asks for your password once. Upgrades can take a while when MacPorts builds from source; they're recorded in History.",
+            "MacPorts only knows about new versions after its ports tree is synced. The top of the section says when that last happened; **Sync Ports Tree** runs `port selfupdate`.",
+            "Apps MacPorts installed in /Applications/MacPorts show as **Updated by MacPorts**: update or remove them through their port, never directly, so MacPorts' records stay right.",
         ]
         case .commandLine: [
             "Choose **Mac Update Manager › Install Command-Line Tool…** to add `mum` to /usr/local/bin. It reads the same settings and history as the app.",

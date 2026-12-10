@@ -17,7 +17,7 @@ Packages/UpdateKit/          Swift package: everything that isn't UI
     Install/                 planner, verification, install engine, history, permissions, self-update
     Background/              notification, quiet-hours and auto-install policy
     Uninstall/               LeftoverFinder, Uninstaller, PackageCleanup (installer package receipts)
-    System/                  ProcessRunner, Trash and Shell, JSONCoding, Log, RelaunchHelper
+    System/                  ProcessRunner, Trash and Shell, JSONCoding, Log, RelaunchHelper, PrivilegedRunner
     Library/                 what the app shows: WorkQueue, ResultList (sections, search, counts)
   Sources/mum/               the `mum` command-line tool
   Tests/UpdateKitTests/      XCTest, with real-world fixtures in Fixtures/
@@ -82,7 +82,7 @@ A `VersionCandidate` has a `source`, `version`/`build`, and a **match strength**
 - **Replacement apps:** a cask that quits or installs other bundle IDs and only names this app's ID among the files it cleans up (`Cask.isSuccessor` — RealVNC Connect Viewer listing the old VNC Viewer's preferences) is a different app that replaces this one. Its candidate is a hint with `replacement` set: the result is *possibly newer* with an explanation, confirming it doesn't make it installable, and it's never installed over the old app.
 - **Confidence:** high for embedded/verified, medium for name, low for hints; up a step when another source agrees, down when a verified source disagrees. A hint alone yields at most *possibly newer*.
 
-Statuses: `updateAvailable`, `possiblyNewer`, `upToDate`, `unknown`, `unsupported`, `system` (Apple apps), `ignored`.
+Statuses: `updateAvailable`, `possiblyNewer`, `upToDate`, `unknown`, `unsupported`, `system` (Apple apps), `managed` (apps in `/Applications/MacPorts`: decided before any candidate, never planned or uninstalled directly), `ignored`.
 
 ## 5. Installing
 
@@ -152,13 +152,17 @@ The app is also a menu-bar agent; there is no separate daemon.
 
 - `AppModel` (`@Observable`, main actor) holds the last `CheckRun`, preferences, app-wide settings, history, the job queues, macOS updates, the App Management status, pending signer questions and the background agent. It is split by concern: `AppModel.swift` (state, checking, per-app decisions), `AppModel+Installing` (install queue, restore, signer questions, App Management), `+Uninstalling`, `+Tools` (formula upgrades and uninstalls) and `+Background` (agent checks, FSEvents re-checks, macOS updates, window and Dock). `GitHubTokenModel` backs Settings › GitHub. Checks run detached.
 - **Decisions live in UpdateKit (`Library/`) with tests**, so the model only wires them up: `WorkQueue`/`WorkState` (one job at a time, results kept until the next check you start, late progress can't overwrite a result; `begin` for uninstalls that run outside the queue) is used for app installs (keyed by app ID) and formula upgrades (keyed by name); `LibrarySection` and `ResultList` give each sidebar section's rows, the search, the menu bar list and the badge counts; `CheckRun.merging` applies a partial re-check; `UpdatePlan.replacesBundle` says whether App Management is needed; `UpdateStatus.rank`/`AppCheckResult.statusRank` is the sort order in the app and `mum check`.
-- `ContentView`: sidebar sections (Updates, Needs Review, All Apps, Unsupported, Ignored, History, Command-Line Tools), the table, the inspector (`AppDetailView` / `HistoryDetailView`), toolbar (Update All, Check, Help, Inspector) and alerts.
+- `ContentView`: sidebar sections (Updates, Needs Review, All Apps, Unsupported, Ignored, History, Command-Line Tools, and Ports when MacPorts is installed — `PortsView`), the table, the inspector (`AppDetailView` / `HistoryDetailView`), toolbar (Update All, Check, Help, Inspector) and alerts.
 - `InstallViews`: install section, state labels, History table and detail. `HelpView`: the Help window (⌘?). `SettingsView`: the Settings window (⌘,). `MenuBarView`: the menu bar item. `CommandLineTool`: links `mum` into `/usr/local/bin`.
 - Apps updated since the last check you started stay in the Updates list so their result can be read.
 
 ## 9. Homebrew command-line tools
 
 `HomebrewFormulae.installed()` reads `brew info --json=v2 --installed` (no auto-update, no analytics). `upgrade(_:)` runs `brew upgrade --formula <names>` after validating names; the app upgrades one formula at a time for per-row status, `mum brew upgrade` runs brew in the foreground. Pinned formulae are skipped. Upgrades are recorded in History (not restorable).
+
+### MacPorts
+
+`Providers/MacPorts.swift`: `MacPorts.locate()` finds `/opt/local/bin/port` (nothing MacPorts-related shows without it). `ports()` runs `port -q installed active`, `installed requested` and `outdated` (no root) and merges them into `PortResult`s (version_revision, `+variants`, requested or dependency, latest from `outdated` — a platform-mismatch rebuild counts as outdated). `lastSync()` is the newest `PortIndex` under `/opt/local/var/macports/sources`, since `outdated` only knows the local tree. `upgrade`, `uninstall` and `sync` (`port -N … 2>&1`, names validated and shell-quoted) run as root through `ProcessPrivilegedRunner` (`System/PrivilegedRunner.swift`): `osascript … with administrator privileges` in its own process, so hour-long builds don't block the main thread the way `AppleScriptPrivilegedRunner` would; failures report the end of MacPorts' output. The app (`AppModel+Ports`) upgrades the chosen ports in one command (one prompt), then reloads and marks ports still outdated as failed; upgrades go to History (`.portUpgrade`). `mum ports` runs `sudo port …` in the terminal instead.
 
 ## 10. The `mum` command
 
@@ -170,6 +174,7 @@ The app is also a menu-bar agent; there is no separate daemon.
 | `UpdateCommand.swift` | `update` (alias `upgrade`), `uninstall` |
 | `PreferenceCommands.swift` | `ignore`, `unignore`, `github-token status|set|remove` |
 | `BrewCommand.swift` | `brew` (`list` by default), `brew upgrade`, `brew uninstall` |
+| `PortsCommand.swift` | `ports` (`list` by default, `--all`), `ports upgrade`, `ports uninstall`, `ports sync` — `sudo port …` in the foreground |
 | `Support.swift` | output (`table`, `printJSON`, `fail`), `confirm`, app matching, preferences, check-and-prune, `quitConfirmer`, `InstallPrinter` (stages one per line, download progress updated in place on a terminal) |
 
 It's built as the `mum` target, embedded at `Contents/Helpers/mum`, and linked into `/usr/local/bin` from the app menu.

@@ -12,6 +12,8 @@ public enum UpdateStatus: String, Codable, Sendable, CaseIterable {
     case unsupported
     /// Apple's own apps, updated with macOS.
     case system
+    /// Installed and updated by a package manager (MacPorts) — update it there.
+    case managed
     /// The user chose to ignore this app.
     case ignored
 
@@ -23,6 +25,7 @@ public enum UpdateStatus: String, Codable, Sendable, CaseIterable {
         case .unknown: "Unknown"
         case .unsupported: "Unsupported"
         case .system: "Updated with macOS"
+        case .managed: "Updated by MacPorts"
         case .ignored: "Ignored"
         }
     }

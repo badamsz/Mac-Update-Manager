@@ -26,6 +26,11 @@ struct ContentView: View {
                 Section("Homebrew") {
                     sidebarRow(.tools, badge: model.counts.outdatedTools)
                 }
+                if model.macPorts != nil {
+                    Section("MacPorts") {
+                        sidebarRow(.ports, badge: model.counts.outdatedPorts)
+                    }
+                }
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210)
             .safeAreaInset(edge: .bottom) { statusFooter }
@@ -33,6 +38,8 @@ struct ContentView: View {
             Group {
                 if model.section == .tools {
                     ToolsTable()
+                } else if model.section == .ports {
+                    PortsTable()
                 } else if model.section == .history {
                     HistoryView()
                 } else {
@@ -56,7 +63,7 @@ struct ContentView: View {
                         ContentUnavailableView("No Selection", systemImage: "clock.arrow.circlepath",
                                                description: Text("Select an update to see how it was installed."))
                     }
-                } else if model.section != .tools, let result = model.selectedResult {
+                } else if model.section != .tools, model.section != .ports, let result = model.selectedResult {
                     AppDetailView(result: result)
                 } else {
                     ContentUnavailableView("No Selection", systemImage: "app.dashed",

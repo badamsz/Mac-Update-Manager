@@ -33,6 +33,13 @@ public struct Resolver: Sendable {
             return AppCheckResult(app: app, candidates: ranked, best: best, status: status, confidence: confidence, explanation: text)
         }
 
+        // MacPorts put it there and updates it: a download or a cask would
+        // leave MacPorts' records out of step.
+        if app.isMacPortsApp {
+            return AppCheckResult(app: app, candidates: ranked, best: nil, status: .managed, confidence: .high,
+                                  explanation: "MacPorts installed this app and updates it: upgrade its port in the Ports section or with `port upgrade`.")
+        }
+
         if ranked.isEmpty {
             if app.isAppleSystemApp {
                 return result(.system, .high, "Apple updates this app together with macOS.")

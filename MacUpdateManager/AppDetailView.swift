@@ -207,7 +207,7 @@ struct StatusLabel: View {
         case .updateAvailable: .accentColor
         case .possiblyNewer: .orange
         case .upToDate: .green
-        case .unknown, .unsupported, .system, .ignored: .secondary
+        case .unknown, .unsupported, .system, .managed, .ignored: .secondary
         }
     }
 }

@@ -24,7 +24,7 @@ public struct HistoryEntry: Codable, Sendable, Hashable, Identifiable {
     public var adoptedCask: String?
     /// What happened.
     public enum Kind: String, Codable, Sendable {
-        case appUpdate, formulaUpgrade, uninstall
+        case appUpdate, formulaUpgrade, uninstall, portUpgrade
     }
 
     private var storedKind: Kind?
@@ -66,6 +66,11 @@ public struct HistoryEntry: Codable, Sendable, Hashable, Identifiable {
     }
 
     /// A Homebrew formula upgrade (not restorable).
+    public static func portUpgrade(name: String, from: String?, to: String) -> HistoryEntry {
+        HistoryEntry(kind: .portUpgrade, appName: name, bundleIdentifier: nil, appPath: name,
+                     fromVersion: from ?? "?", toVersion: to, method: "port upgrade \(name)")
+    }
+
     public static func formulaUpgrade(_ tool: CLIToolResult) -> HistoryEntry {
         HistoryEntry(kind: .formulaUpgrade, appName: tool.name, bundleIdentifier: nil, appPath: tool.name,
                      fromVersion: tool.installedVersion, toVersion: tool.latestVersion,

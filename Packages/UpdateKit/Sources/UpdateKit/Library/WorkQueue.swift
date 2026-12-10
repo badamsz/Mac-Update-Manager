@@ -9,6 +9,7 @@ public enum InstallStage: String, Sendable, Equatable {
     case waitingToQuit = "Waiting for the app to quit"
     case replacing = "Installing"
     case runningHomebrew = "Running Homebrew"
+    case runningMacPorts = "Running MacPorts"
     case adopting = "Adopting into Homebrew"
     case removing = "Removing"
     case done = "Done"

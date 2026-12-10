@@ -15,7 +15,7 @@ struct MUM: AsyncParsableCommand {
         """,
         subcommands: [
             Scan.self, Check.self, Update.self, History.self, Restore.self, Uninstall.self,
-            Ignore.self, Unignore.self, Brew.self, MacOS.self, GitHubTokenCommand.self, Permissions.self,
+            Ignore.self, Unignore.self, Brew.self, Ports.self, MacOS.self, GitHubTokenCommand.self, Permissions.self,
         ]
     )
 }

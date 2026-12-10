@@ -142,6 +142,7 @@ struct Uninstall: AsyncParsableCommand {
             fail("several apps match \(app): " + found.map(\.path).joined(separator: ", ") + " — use the bundle ID")
         }
         if target.isAppleSystemApp { fail("\(target.name) is part of macOS") }
+        if target.isMacPortsApp { fail("MacPorts installed \(target.name): remove its port with `mum ports uninstall <port>` (or sudo port uninstall), so MacPorts' records stay right.") }
         let uninstaller = Uninstaller(engine: UpdateEngine(confirmQuit: quitConfirmer(yes: yes)))
         let plan = await uninstaller.plan(for: target, cask: nil, installedCasks: inventory.installedCaskTokens)
         let bytes = ByteCountFormatter.string(fromByteCount: plan.leftoverSize, countStyle: .file)

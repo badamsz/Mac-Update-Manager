@@ -8,6 +8,7 @@ The release workflow publishes the section for each tag as its GitHub release no
 
 ### Added
 
+- **MacPorts.** If MacPorts is installed, a new **Ports** section lists your ports, outdated ones first, with their variants and whether each came in as a dependency. Upgrade one, several or all, or uninstall one — each asks for your password once, since MacPorts runs as an administrator. MacPorts only sees new versions after its ports tree is synced, so the section shows when that last happened and offers **Sync Ports Tree**. Apps MacPorts installed in /Applications/MacPorts now show as **Updated by MacPorts** and are left to MacPorts, instead of being offered other downloads. `mum ports` lists, upgrades, uninstalls and syncs from the terminal.
 - **Cleaner removal of apps from installer packages.** When an installer package put an app in place, Uninstall now reads the package's receipt and lists what it added outside the app — background services, helper tools, command-line tools, plug-ins and support folders — along with background jobs its setup script added. They're removed with the app by default, with one password prompt: background services are stopped first, everything goes to the Trash, and the package's receipt is removed once nothing it lists is left. Files another package also uses, and system extensions, are shown but left alone. If the developer ships its own uninstaller, you're offered that first — or, when it's a script, the Terminal command to run it. `mum uninstall` lists the same items and takes `--package`.
 
 ## [0.1.3] - 2026-12-09

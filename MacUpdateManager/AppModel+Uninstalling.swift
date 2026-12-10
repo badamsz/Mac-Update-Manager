@@ -10,6 +10,10 @@ extension AppModel {
 
     func prepareUninstall(_ result: AppCheckResult) {
         guard !result.app.isAppleSystemApp, !isPreparingUninstall else { return }
+        if result.app.isMacPortsApp {
+            alertMessage = "MacPorts installed \(result.app.name). Remove its port in the Ports section (or with sudo port uninstall), so MacPorts' records stay right."
+            return
+        }
         isPreparingUninstall = true
         let casks = installedCasks
         let cask = UninstallPlan.cask(for: result, installedCasks: casks)

@@ -22,6 +22,13 @@ final class AppModel {
     private(set) var run: CheckRun?
     var tools: [CLIToolResult] = []
     private(set) var toolsError: String?
+    /// MacPorts, when it's installed (the Ports section only shows then).
+    var macPorts = MacPorts.locate()
+    var ports: [PortResult] = []
+    var portsError: String?
+    /// When the ports tree was last synced; `port outdated` only knows
+    /// about versions the tree has.
+    var portsLastSync: Date?
     private(set) var isChecking = false
     private(set) var preferences = Preferences()
     private(set) var preferencesError: String?
@@ -38,6 +45,10 @@ final class AppModel {
     /// Formula upgrades and uninstalls, keyed by formula name.
     var toolJobs = WorkQueue<String, CLIToolResult>()
     var isUpgradingTools = false
+    /// Port upgrades and uninstalls, keyed by port name.
+    var portJobs = WorkQueue<String, PortResult>()
+    var isChangingPorts = false
+    var isSyncingPorts = false
     var engine = UpdateEngine()
     var signerQuestion: SignerQuestion?
     /// "Quit these to continue?" before an update or removal.
@@ -99,7 +110,7 @@ final class AppModel {
     var issues: [SourceIssue] { run?.issues ?? [] }
     var installStates: [String: InstallState] { installs.states }
     var toolStates: [String: InstallState] { toolJobs.states }
-    var counts: ResultList.Counts { ResultList.Counts(results: results, tools: tools) }
+    var counts: ResultList.Counts { ResultList.Counts(results: results, tools: tools, ports: ports) }
 
     /// Apps with an install result to show stay in Updates.
     private var keeping: Set<String> { Set(installs.states.keys) }
@@ -110,6 +121,7 @@ final class AppModel {
     }
 
     var visibleTools: [CLIToolResult] { ResultList.tools(tools, search: searchText) }
+    var visiblePorts: [PortResult] { ResultList.ports(ports, search: searchText) }
     var menuBarUpdates: [AppCheckResult] { ResultList.menuBar(results, keeping: keeping) }
 
     var selectedResult: AppCheckResult? {
@@ -138,6 +150,7 @@ final class AppModel {
         if !keepFinished {
             installs.clearFinished()
             toolJobs.clearFinished()
+            portJobs.clearFinished()
         }
 
         let prefs = preferences
@@ -148,6 +161,12 @@ final class AppModel {
         }
         let toolsTask = Task.detached(priority: .utility) { () -> Result<[CLIToolResult], Error> in
             do { return .success(try await Homebrew().installedFormulae()) } catch { return .failure(error) }
+        }
+        macPorts = MacPorts.locate()
+        let portsTask = macPorts.map { macPorts in
+            Task.detached(priority: .utility) { () -> Result<[PortResult], Error> in
+                do { return .success(try await macPorts.ports()) } catch { return .failure(error) }
+            }
         }
 
         (run, installedCasks) = await appsTask.value
@@ -162,6 +181,12 @@ final class AppModel {
         case let .failure(error):
             tools = []
             toolsError = error.localizedDescription
+        }
+        if let portsTask {
+            applyPorts(await portsTask.value)
+        } else {
+            ports = []
+            portsError = nil
         }
         if let selection, !results.contains(where: { $0.id == selection }) {
             self.selection = nil
@@ -323,6 +348,7 @@ extension LibrarySection {
         case .ignored: "eye.slash"
         case .history: "clock.arrow.circlepath"
         case .tools: "terminal"
+        case .ports: "shippingbox"
         }
     }
 }
@@ -336,6 +362,7 @@ extension UpdateStatus {
         case .unknown: "exclamationmark.circle"
         case .unsupported: "circle.dashed"
         case .system: "apple.logo"
+        case .managed: "shippingbox"
         case .ignored: "eye.slash"
         }
     }

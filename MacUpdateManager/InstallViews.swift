@@ -162,7 +162,7 @@ struct HistoryDetailView: View {
                 .font(.callout)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Location").font(.headline)
-                    Text(entry.kind == .formulaUpgrade ? "Homebrew formula \(entry.appName)" : entry.appPath)
+                    Text(entry.kind == .formulaUpgrade ? "Homebrew formula \(entry.appName)" : entry.kind == .portUpgrade ? "MacPorts port \(entry.appName)" : entry.appPath)
                         .textSelection(.enabled)
                     if let previous = entry.previousPath {
                         Text("Previously \(previous)").foregroundStyle(.secondary)

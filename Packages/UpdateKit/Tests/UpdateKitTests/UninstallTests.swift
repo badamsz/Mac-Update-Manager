@@ -60,6 +60,19 @@ final class UninstallTests: XCTestCase {
         XCTAssertFalse(relative(found).contains { $0.contains("Missing") })
     }
 
+    /// Jump Desktop Connect: the name match finds "Caches/Jump Desktop" and
+    /// the cask's zap list names "Caches/Jump Desktop/jump.connect" inside it.
+    func testNestedLeftoversAreListedOnce() throws {
+        let inner = home.appendingPathComponent("Library/Caches/Foo/foo.connect")
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 1000).write(to: inner.appendingPathComponent("cache.db"))
+        let app = InstalledApp.make("Foo", version: "1.0", bundleID: "com.example.foo")
+        let found = LeftoverFinder.find(for: app, zapPaths: ["~/Library/Caches/Foo/foo.connect"], home: home)
+        XCTAssertTrue(relative(found).contains("Library/Caches/Foo"))
+        XCTAssertFalse(relative(found).contains("Library/Caches/Foo/foo.connect"), "inside a folder already listed")
+        XCTAssertEqual(relative(found).filter { $0.hasPrefix("Library/Caches/Foo") }.count, 1, "so its size is counted once")
+    }
+
     func testNothingForAppleApps() {
         var safari = InstalledApp.make("Safari", version: "26.0", bundleID: "com.apple.Safari")
         safari.path = "/Applications/Safari.app"

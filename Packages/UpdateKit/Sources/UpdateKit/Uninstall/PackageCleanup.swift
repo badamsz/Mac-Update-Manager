@@ -406,6 +406,9 @@ public struct PackageInspector: Sendable {
             }
         }
         var seen = Set<String>()
-        return found.filter { seen.insert($0).inserted }
+        found = found.filter { seen.insert($0).inserted }
+        // "uninstall_mac_legacy.sh" is for old versions: only when it's all there is.
+        let current = found.filter { !($0 as NSString).lastPathComponent.lowercased().contains("legacy") }
+        return current.isEmpty ? found : current
     }
 }

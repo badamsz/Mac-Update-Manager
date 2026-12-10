@@ -67,8 +67,11 @@ public enum LeftoverFinder {
 
         // Never the app itself, never outside the home folder.
         let homePath = home.standardizedFileURL.path + "/"
-        return found
-            .filter { $0.hasPrefix(homePath) && !$0.hasPrefix(app.path) && $0 != library.path }
+        let kept = found.filter { $0.hasPrefix(homePath) && !$0.hasPrefix(app.path) && $0 != library.path }
+        // Moving a folder takes what's in it: list (and count) only the
+        // outermost ("Caches/Jump Desktop", not also ".../jump.connect").
+        return kept
+            .filter { path in !kept.contains { path.hasPrefix($0 + "/") } }
             .sorted()
             .map { Leftover(path: $0, size: size(of: $0)) }
     }

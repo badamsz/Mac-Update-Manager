@@ -229,7 +229,7 @@ final class PackageCleanupTests: XCTestCase {
         let cleanup = try XCTUnwrap(found)
         XCTAssertEqual(cleanup.items.map(\.path), ["/Library/Audio/Plug-Ins/HAL/JumpAudio.driver", "/Library/Audio/Plug-Ins/HAL/JumpAudioMic.driver"])
         XCTAssertEqual(Set(cleanup.items.map(\.kind)), [.plugin])
-        XCTAssertEqual(cleanup.vendorUninstallers.map { ($0 as NSString).lastPathComponent }.sorted(), ["uninstall_mac.sh", "uninstall_mac_legacy.sh"])
+        XCTAssertEqual(cleanup.vendorUninstallers.map { ($0 as NSString).lastPathComponent }, ["uninstall_mac.sh"], "not the legacy one beside it")
         let script = resources.appendingPathComponent("uninstall_mac.sh").path
         XCTAssertEqual(PackageCleanup.uninstallCommand(for: script), "sudo /bin/sh \(Shell.quote(script))")
         XCTAssertNil(PackageCleanup.uninstallCommand(for: "/Applications/Uninstall Acme.app"), "apps are opened")

@@ -220,7 +220,7 @@ public struct UpdateEngine: Sendable {
         progress(.extracting)
         let staging = work.appendingPathComponent("staging", isDirectory: true)
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
-        let packageInImage = try await extract(file, kind: kind, into: staging, work: work)
+        let packageInImage = try await extract(file, kind: kind, into: staging, work: work, for: plan.app)
         if let packageInImage {
             keepWork = true
             return try await openPackage(packageInImage, plan: plan, spec: spec)
@@ -293,7 +293,7 @@ public struct UpdateEngine: Sendable {
 
     /// Unpacks into `staging`. Returns an installer package when a disk
     /// image holds one instead of an app.
-    private func extract(_ file: URL, kind: ArchiveKind, into staging: URL, work: URL) async throws -> URL? {
+    private func extract(_ file: URL, kind: ArchiveKind, into staging: URL, work: URL, for target: InstalledApp) async throws -> URL? {
         switch kind {
         case .zip:
             _ = try await run("/usr/bin/ditto", ["-x", "-k", file.path, staging.path])
@@ -306,7 +306,10 @@ public struct UpdateEngine: Sendable {
             _ = try await run("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-noautoopen", "-noverify",
                                                    "-mountpoint", mount.path, file.path], input: Data("Y\n".utf8))
             defer { Task { _ = try? await run("/usr/bin/hdiutil", ["detach", mount.path, "-force"]) } }
-            if let app = findApp(in: mount, matching: nil, depth: 2) {
+            // The app being updated, not just the first one: a disk image can
+            // hold others (PreForm's has FormWashCureUpdater.app). With no
+            // match, the first, so the bundle ID check explains what's wrong.
+            if let app = findApp(in: mount, matching: target, depth: 2) ?? findApp(in: mount, matching: nil, depth: 2) {
                 _ = try await run("/usr/bin/ditto", [app.path, staging.appendingPathComponent(app.lastPathComponent).path])
                 _ = try? await run("/usr/bin/hdiutil", ["detach", mount.path, "-force"])
                 return nil
@@ -324,20 +327,9 @@ public struct UpdateEngine: Sendable {
         return nil
     }
 
-    /// The new bundle: same bundle ID first, then same file name, then the
-    /// only app present.
+    /// The new bundle: see `AppPicker`.
     func findApp(in folder: URL, matching app: InstalledApp?, depth: Int = 3) -> URL? {
-        var apps: [URL] = []
-        Self.walk(folder, depth: depth) { url in
-            if url.pathExtension.lowercased() == "app" { apps.append(url); return false }
-            return true
-        }
-        guard let app else { return apps.first }
-        let scanner = InventoryScanner(searchRoots: [], caskroomRoots: [], readsTeamIdentifiers: false)
-        if let id = app.bundleIdentifier,
-           let match = apps.first(where: { scanner.readApp(at: $0)?.bundleIdentifier == id }) { return match }
-        if let match = apps.first(where: { $0.lastPathComponent == app.fileName }) { return match }
-        return apps.count == 1 ? apps[0] : nil
+        AppPicker.pick(in: folder, matching: app, depth: depth)
     }
 
     static func find(in folder: URL, depth: Int, where test: (URL) -> Bool) -> URL? {
@@ -349,16 +341,8 @@ public struct UpdateEngine: Sendable {
         return found
     }
 
-    /// Visits entries breadth-first; `visit` returns whether to descend.
     static func walk(_ folder: URL, depth: Int, _ visit: (URL) -> Bool) {
-        guard depth >= 0, let items = try? FileManager.default.contentsOfDirectory(
-            at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles])
-        else { return }
-        for item in items.sorted(by: { $0.path < $1.path }) {
-            let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            if values?.isSymbolicLink == true { continue }
-            if visit(item), values?.isDirectory == true { walk(item, depth: depth - 1, visit) }
-        }
+        AppPicker.walk(folder, depth: depth, visit)
     }
 
     /// The safety rules: valid code signature, same developer, same bundle

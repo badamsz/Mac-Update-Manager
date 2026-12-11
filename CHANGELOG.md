@@ -6,6 +6,10 @@ The release workflow publishes the section for each tag as its GitHub release no
 
 ## [Unreleased]
 
+### Fixed
+
+- **Disk images with more than one app.** When a download held several apps — PreForm's disk image has Formlabs' FormWashCureUpdater beside PreForm — the first one was picked, and the update failed with "The download contains com.formlabs.FormWashCureUpdater, not com.formlabs.PreForm". The app being updated is now picked by its bundle ID (or name).
+
 ## [0.1.4] - 2026-12-10
 
 Uninstalling now cleans up what an app's installer package left behind, and MacPorts users get their ports alongside their apps. If you're on 0.1.3, this update arrives through self-update.

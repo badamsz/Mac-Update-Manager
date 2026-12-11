@@ -6,6 +6,10 @@ The release workflow publishes the section for each tag as its GitHub release no
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-10
+
+Fixes updating apps whose download holds more than one app, such as PreForm. If you're on 0.1.3 or later, this update arrives through self-update.
+
 ### Fixed
 
 - **Disk images with more than one app.** When a download held several apps — PreForm's disk image has Formlabs' FormWashCureUpdater beside PreForm — the first one was picked, and the update failed with "The download contains com.formlabs.FormWashCureUpdater, not com.formlabs.PreForm". The app being updated is now picked by its bundle ID (or name).
@@ -83,7 +87,8 @@ The first release of Mac Update Manager: find updates for your Mac apps and Home
 - **Stay informed:** optional background checks, menu-bar status, notifications, and automatic updates for eligible apps.
 - **Review and control matches:** confirm or reject matches, ignore apps or versions, follow beta channels, and set GitHub or Homebrew sources.
 
-[Unreleased]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.1...v0.1.2

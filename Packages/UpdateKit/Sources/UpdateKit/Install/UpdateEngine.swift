@@ -159,7 +159,7 @@ public struct UpdateEngine: Sendable {
             do {
                 try await action()
             } catch let failure as Homebrew.Failure where failure.needsPassword {
-                throw InstallError.commandFailed("Homebrew needs an administrator password for \(token). Run `brew \(verb) --cask \(token)` in Terminal.")
+                throw InstallError.commandFailed("Homebrew needed an administrator password for \(token) and didn't get one. Try again and enter it, or run `brew \(verb) --cask \(token)` in Terminal.")
             }
         }
         try await brew("upgrade") { try await homebrew.upgrade(cask: token) }

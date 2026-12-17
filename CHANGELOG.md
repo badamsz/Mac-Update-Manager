@@ -6,6 +6,10 @@ The release workflow publishes the section for each tag as its GitHub release no
 
 ## [Unreleased]
 
+### Fixed
+
+- **Homebrew updates that need your password.** Some Homebrew updates need an administrator password — Google Chrome once its own updater has made the app owned by the system, or casks that run an installer package. They failed with "Homebrew needs an administrator password… Run it in Terminal". Now macOS shows its password dialog and the update carries on; the password goes straight to Homebrew's `sudo`, not through Mac Update Manager.
+
 ## [0.1.5] - 2026-12-10
 
 Fixes updating apps whose download holds more than one app, such as PreForm. If you're on 0.1.3 or later, this update arrives through self-update.

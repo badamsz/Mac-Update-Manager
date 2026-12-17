@@ -6,12 +6,19 @@ import Foundation
 /// Read-only calls skip Homebrew's auto-update (fast, and the versions match
 /// what was just listed). Calls that change things let Homebrew refresh its
 /// catalogue first, as it does in Terminal, so it agrees with the versions
-/// found (a stale local catalogue made `--adopt` fail).
+/// found (a stale local catalogue made `--adopt` fail). They also get a
+/// `SUDO_ASKPASS` helper (`AskPass`), so when Homebrew needs `sudo` — an
+/// app owned by root, a package installer — macOS shows its password
+/// dialog instead of brew failing for want of a terminal.
 public struct Homebrew: Sendable {
     public let path: String?
+    /// Show the password dialog when Homebrew needs sudo (off where there's
+    /// a terminal to ask in, or no screen).
+    public var asksForPassword: Bool
 
-    public init(path: String? = Homebrew.locate()) {
+    public init(path: String? = Homebrew.locate(), asksForPassword: Bool = true) {
         self.path = path
+        self.asksForPassword = asksForPassword
     }
 
     public static func locate() -> String? { ProcessRunner.find("brew") }
@@ -32,7 +39,8 @@ public struct Homebrew: Sendable {
             }
         }
 
-        /// brew stopped to ask for an administrator password.
+        /// brew needed an administrator password and didn't get one (the
+        /// dialog was cancelled, or couldn't be shown).
         public var needsPassword: Bool {
             if case let .failed(_, _, output) = self { return output.contains("sudo") || output.contains("password") }
             return false
@@ -56,13 +64,15 @@ public struct Homebrew: Sendable {
 
     /// `brew upgrade --formula <names>`; Homebrew skips pinned ones.
     public func upgrade(formulae names: [String], timeout: TimeInterval = 3600) async throws {
-        _ = try await brew(["upgrade", "--formula"] + checked(names), changing: true, timeout: timeout)
+        _ = try await brew(["upgrade", "--formula"] + checked(names), changing: true, timeout: timeout,
+                           reason: "Homebrew needs your administrator password to upgrade \(names.joined(separator: ", ")).")
     }
 
     /// `brew uninstall --formula <name>`; Homebrew refuses (and says why)
     /// when other installed formulae need it.
     public func uninstall(formula name: String) async throws {
-        _ = try await brew(["uninstall", "--formula"] + checked([name]), changing: true, timeout: 600)
+        _ = try await brew(["uninstall", "--formula"] + checked([name]), changing: true, timeout: 600,
+                           reason: "Homebrew needs your administrator password to remove \(name).")
     }
 
     /// The arguments to upgrade formulae in a terminal (`mum`).
@@ -73,20 +83,24 @@ public struct Homebrew: Sendable {
     // MARK: Casks
 
     public func upgrade(cask token: String) async throws {
-        _ = try await brew(["upgrade", "--cask"] + checked([token]), changing: true, timeout: 1800)
+        _ = try await brew(["upgrade", "--cask"] + checked([token]), changing: true, timeout: 1800,
+                           reason: "Homebrew needs your administrator password to update \(token).")
     }
 
     public func reinstall(cask token: String) async throws {
-        _ = try await brew(["reinstall", "--cask"] + checked([token]), changing: true, timeout: 1800)
+        _ = try await brew(["reinstall", "--cask"] + checked([token]), changing: true, timeout: 1800,
+                           reason: "Homebrew needs your administrator password to reinstall \(token).")
     }
 
     /// `brew install --cask --adopt`: take over an app installed by hand.
     public func adopt(cask token: String) async throws {
-        _ = try await brew(["install", "--cask", "--adopt"] + checked([token]), changing: true, timeout: 900)
+        _ = try await brew(["install", "--cask", "--adopt"] + checked([token]), changing: true, timeout: 900,
+                           reason: "Homebrew needs your administrator password to take over \(token).")
     }
 
     public func uninstall(cask token: String) async throws {
-        _ = try await brew(["uninstall", "--cask"] + checked([token]), changing: true, timeout: 900)
+        _ = try await brew(["uninstall", "--cask"] + checked([token]), changing: true, timeout: 900,
+                           reason: "Homebrew needs your administrator password to remove \(token).")
     }
 
     /// Where Homebrew keeps its records of installed casks.
@@ -104,14 +118,24 @@ public struct Homebrew: Sendable {
         return names
     }
 
-    private func brew(_ arguments: [String], changing: Bool, timeout: TimeInterval = 300) async throws -> Data {
+    private func brew(_ arguments: [String], changing: Bool, timeout: TimeInterval = 300, reason: String? = nil) async throws -> Data {
         guard let path else { throw Failure.notInstalled }
-        do {
-            return try await ProcessRunner.run(path, arguments,
-                                               environment: changing ? Self.changingEnvironment : Self.readOnlyEnvironment,
-                                               timeout: timeout)
-        } catch let ProcessRunner.Failure.exited(_, code, output) {
-            throw Failure.failed(code: code, summary: ProcessRunner.summarize(output), output: output)
+        func run(_ environment: [String: String]) async throws -> Data {
+            do {
+                return try await ProcessRunner.run(path, arguments, environment: environment, timeout: timeout)
+            } catch let ProcessRunner.Failure.exited(_, code, output) {
+                throw Failure.failed(code: code, summary: ProcessRunner.summarize(output), output: output)
+            }
         }
+        guard changing else { return try await run(Self.readOnlyEnvironment) }
+        guard asksForPassword, let reason else { return try await run(Self.changingEnvironment) }
+        return try await AskPass.withHelper(reason: reason) { helper in
+            try await run(Self.environment(askPass: helper))
+        }
+    }
+
+    /// The environment for changes, with the password helper.
+    static func environment(askPass helper: String) -> [String: String] {
+        changingEnvironment.merging(["SUDO_ASKPASS": helper]) { _, new in new }
     }
 }

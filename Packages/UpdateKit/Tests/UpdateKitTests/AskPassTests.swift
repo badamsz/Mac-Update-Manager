@@ -36,7 +36,7 @@ final class AskPassTests: XCTestCase {
         try Data("""
         #!/bin/sh
         if [ -n "$SUDO_ASKPASS" ] && [ -x "$SUDO_ASKPASS" ]; then echo "askpass $*" >> '\(log.path)'; else echo "none $*" >> '\(log.path)'; fi
-        echo "analytics=$HOMEBREW_NO_ANALYTICS autoupdate=$HOMEBREW_NO_AUTO_UPDATE" >> '\(log.path)'
+        echo "analytics=$HOMEBREW_NO_ANALYTICS" >> '\(log.path)'
 
         """.utf8).write(to: brew)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: brew.path)
@@ -49,13 +49,15 @@ final class AskPassTests: XCTestCase {
         _ = try? await Homebrew(path: brew).installedFormulae()
         try await Homebrew(path: brew, asksForPassword: false).uninstall(cask: "zoom")
         let lines = try String(contentsOf: log, encoding: .utf8).split(separator: "\n").map(String.init)
+        // (HOMEBREW_NO_AUTO_UPDATE isn't checked here: CI machines set it for
+        // every process. `testPasswordFailuresAreRecognized` checks the app's own.)
         XCTAssertEqual(lines, [
             "askpass upgrade --cask google-chrome",
-            "analytics=1 autoupdate=",
+            "analytics=1",
             "none info --json=v2 --installed",
-            "analytics=1 autoupdate=1",
+            "analytics=1",
             "none uninstall --cask zoom",
-            "analytics=1 autoupdate=",
+            "analytics=1",
         ])
     }
 

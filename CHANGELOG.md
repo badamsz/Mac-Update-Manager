@@ -6,6 +6,10 @@ The release workflow publishes the section for each tag as its GitHub release no
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-17
+
+Homebrew updates that need your administrator password, such as Google Chrome's, now ask for it with the macOS password dialog instead of failing. If you're on 0.1.3 or later, this update arrives through self-update.
+
 ### Fixed
 
 - **Homebrew updates that need your password.** Some Homebrew updates need an administrator password — Google Chrome once its own updater has made the app owned by the system, or casks that run an installer package. They failed with "Homebrew needs an administrator password… Run it in Terminal". Now macOS shows its password dialog and the update carries on; the password goes straight to Homebrew's `sudo`, not through Mac Update Manager.
@@ -91,7 +95,8 @@ The first release of Mac Update Manager: find updates for your Mac apps and Home
 - **Stay informed:** optional background checks, menu-bar status, notifications, and automatic updates for eligible apps.
 - **Review and control matches:** confirm or reject matches, ignore apps or versions, follow beta channels, and set GitHub or Homebrew sources.
 
-[Unreleased]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.6...HEAD
+[0.1.6]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.2...v0.1.3

@@ -6,6 +6,10 @@ The release workflow publishes the section for each tag as its GitHub release no
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-18
+
+Updates no longer stop at apps whose helpers won't quit: you can now force quit them, including background services macOS keeps running, such as iStat Menus' daemon. If you're on 0.1.3 or later, this update arrives through self-update.
+
 ### Added
 
 - **Force Quit.** When an app or one of its background processes doesn't quit when asked — like iStat Menus' daemon, which stopped its update with "com.bjango.istatmenus.daemon did not quit" — you're now offered **Force Quit**. Mac Update Manager stops the background service behind it (otherwise macOS would start it again straight away), stops the process, and starts the service again after the update; one that belongs to the system asks for your password. Turn on **Force quit what doesn't quit when asked** in Settings › General to skip the question, or use `mum update --force-quit`. Automatic updates never force quit.
@@ -99,7 +103,8 @@ The first release of Mac Update Manager: find updates for your Mac apps and Home
 - **Stay informed:** optional background checks, menu-bar status, notifications, and automatic updates for eligible apps.
 - **Review and control matches:** confirm or reject matches, ignore apps or versions, follow beta channels, and set GitHub or Homebrew sources.
 
-[Unreleased]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.6...HEAD
+[Unreleased]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.7...HEAD
+[0.1.7]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.3...v0.1.4

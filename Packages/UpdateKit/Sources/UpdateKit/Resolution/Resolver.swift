@@ -166,6 +166,14 @@ public struct Resolver: Sendable {
     private enum Basis { case short, build, buildNumbering }
 
     private func comparison(_ candidate: VersionCandidate, _ app: InstalledApp) -> (result: ComparisonResult, basis: Basis)? {
+        // Homebrew already has this version (or newer) installed, and the
+        // app's own version agrees as far as it goes: up to date, even when
+        // the app says less (iStat Menus 7.50.3 reports 7.50).
+        if candidate.source == .homebrewCask, let installed = candidate.installedCaskVersion,
+           let byHomebrew = AppVersion.compare(candidate.version, InventoryScanner.caskHead(installed)),
+           byHomebrew != .orderedDescending, Self.agrees(app, with: candidate.version) {
+            return (byHomebrew == .orderedSame ? .orderedSame : .orderedAscending, .short)
+        }
         // Sparkle decides on the build number.
         if candidate.source == .sparkle, let build = candidate.build, let installedBuild = app.buildVersion,
            let result = AppVersion.compare(build, installedBuild) {
@@ -208,6 +216,15 @@ public struct Resolver: Sendable {
             return (byBuild, .build)
         }
         return (short, .short)
+    }
+
+    /// Whether the app's own version matches `version` in the parts it has:
+    /// 7.50 agrees with 7.50.3; 7.40 doesn't.
+    static func agrees(_ app: InstalledApp, with version: String) -> Bool {
+        guard let mine = (app.shortVersion ?? app.buildVersion).flatMap(AppVersion.init),
+              let theirs = AppVersion(version) else { return false }
+        let n = min(mine.components.count, theirs.components.count)
+        return Array(mine.components.prefix(n)) == Array(theirs.components.prefix(n))
     }
 
     /// The candidate's version, with its build when the build decided.

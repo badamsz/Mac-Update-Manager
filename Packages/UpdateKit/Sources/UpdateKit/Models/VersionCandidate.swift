@@ -96,6 +96,9 @@ public struct VersionCandidate: Hashable, Sendable, Codable {
     /// Set when the source describes a different app that replaces this one
     /// (its name); such a candidate is never installed over the app.
     public var replacement: String?
+    /// For a Homebrew cask that's installed: the version Homebrew has
+    /// (its Caskroom), which can be newer than the app's own version string.
+    public var installedCaskVersion: String?
 
     public init(
         source: UpdateSource,
@@ -114,7 +117,8 @@ public struct VersionCandidate: Hashable, Sendable, Codable {
         channel: String? = nil,
         note: String? = nil,
         isStale: Bool = false,
-        replacement: String? = nil
+        replacement: String? = nil,
+        installedCaskVersion: String? = nil
     ) {
         self.source = source
         self.version = version
@@ -133,6 +137,7 @@ public struct VersionCandidate: Hashable, Sendable, Codable {
         self.note = note
         self.isStale = isStale
         self.replacement = replacement
+        self.installedCaskVersion = installedCaskVersion
     }
 
     public var parsedVersion: AppVersion? { AppVersion(version) }

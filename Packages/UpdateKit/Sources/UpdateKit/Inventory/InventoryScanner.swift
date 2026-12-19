@@ -62,7 +62,8 @@ public struct InventoryScanner: Sendable {
             collect(in: root, depth: 0, into: &apps, seen: &seen)
         }
         apps.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        return Inventory(apps: apps, installedCaskTokens: installedCaskTokens())
+        let versions = Self.installedCaskVersions(in: caskroomRoots)
+        return Inventory(apps: apps, installedCaskTokens: installedCaskTokens(), installedCaskVersions: versions)
     }
 
     private func collect(in folder: URL, depth: Int, into apps: inout [InstalledApp], seen: inout Set<String>) {
@@ -141,6 +142,28 @@ public struct InventoryScanner: Sendable {
         let invisible = CharacterSet(charactersIn: "\u{200B}\u{200C}\u{200D}\u{200E}\u{200F}\u{202A}\u{202B}\u{202C}\u{202D}\u{202E}\u{2066}\u{2067}\u{2068}\u{2069}\u{FEFF}")
         let scalars = value.unicodeScalars.filter { !invisible.contains($0) }
         return String(String.UnicodeScalarView(scalars)).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The newest version folder of each cask in the Caskroom
+    /// (Caskroom/<token>/<version>/; hidden folders like .metadata skipped).
+    public static func installedCaskVersions(in roots: [URL] = defaultCaskroomRoots) -> [String: String] {
+        var versions: [String: String] = [:]
+        let fm = FileManager.default
+        for root in roots {
+            for token in (try? fm.contentsOfDirectory(atPath: root.path)) ?? [] where !token.hasPrefix(".") {
+                let folder = root.appendingPathComponent(token).path
+                let found = ((try? fm.contentsOfDirectory(atPath: folder)) ?? []).filter { !$0.hasPrefix(".") }
+                guard let newest = found.max(by: { AppVersion.compare(Self.caskHead($0), Self.caskHead($1)) == .orderedAscending })
+                else { continue }
+                versions[token] = newest
+            }
+        }
+        return versions
+    }
+
+    /// "17.3.0,4125" -> "17.3.0".
+    static func caskHead(_ version: String) -> String {
+        String(version.split(separator: ",", maxSplits: 1).first ?? Substring(version))
     }
 
     private func installedCaskTokens() -> Set<String> {

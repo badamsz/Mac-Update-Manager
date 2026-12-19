@@ -104,6 +104,13 @@ public struct Homebrew: Sendable {
     }
 
     /// Where Homebrew keeps its records of installed casks.
+    /// The app names a cask installs; nil when brew can't say.
+    public func appNames(cask token: String) async -> [String]? {
+        guard Self.isValidName(token),
+              let data = try? await brew(["info", "--cask", "--json=v2", token], changing: false, timeout: 120) else { return nil }
+        return BrewCheck.appNames(fromInfo: data)
+    }
+
     public func caskroom() async -> String? {
         guard let data = try? await brew(["--caskroom"], changing: false, timeout: 60) else { return nil }
         let path = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)

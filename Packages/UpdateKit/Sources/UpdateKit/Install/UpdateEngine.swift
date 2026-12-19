@@ -170,9 +170,15 @@ public struct UpdateEngine: Sendable {
                 throw InstallError.commandFailed("Homebrew needed an administrator password for \(token) and didn't get one. Try again and enter it, or run `brew \(verb) --cask \(token)` in Terminal.")
             }
         }
+        let before = InventoryScanner.installedCaskVersions()[token]
         try await brew("upgrade") { try await homebrew.upgrade(cask: token) }
-        guard Self.unchanged(plan.app) else {
-            return InstallOutcome(entry: entry(plan, method: "brew upgrade --cask \(token)"), message: "Updated with Homebrew.")
+        let after = InventoryScanner.installedCaskVersions()[token]
+        if BrewCheck.updated(bundleUnchanged: Self.unchanged(plan.app), caskBefore: before, caskAfter: after) {
+            var message = "Updated with Homebrew."
+            if Self.unchanged(plan.app), let after {
+                message += " Homebrew now has \(after); the app itself still reports \(plan.app.displayVersion ?? "its old version")."
+            }
+            return InstallOutcome(entry: entry(plan, method: "brew upgrade --cask \(token)"), message: message)
         }
 
         // Homebrew already lists the new version but the app on disk is the
@@ -181,12 +187,19 @@ public struct UpdateEngine: Sendable {
         var notes = ["Homebrew already listed the new version, so it was reinstalled."]
         var trashed: String?
         if Self.unchanged(plan.app) {
-            // Homebrew installed under another name; the old copy is stale.
-            do {
-                trashed = try Trash.move(URL(fileURLWithPath: plan.app.path))?.path
-                notes.append("The old copy at \(plan.app.path) is in the Trash.")
-            } catch {
-                notes.append("The old copy at \(plan.app.path) is still there; delete it once you've checked the new one.")
+            // Only a copy Homebrew doesn't install is stale. The app at this
+            // path may be the one Homebrew just reinstalled, reporting the
+            // same version (iStat Menus 7.50.3 says 7.50): never trash that.
+            let caskApps = await homebrew.appNames(cask: token)
+            if BrewCheck.isStaleCopy(appFileName: plan.app.fileName, caskApps: caskApps) {
+                do {
+                    trashed = try Trash.move(URL(fileURLWithPath: plan.app.path))?.path
+                    notes.append("The old copy at \(plan.app.path) is in the Trash; Homebrew installed \(caskApps?.joined(separator: ", ") ?? "the app").")
+                } catch {
+                    notes.append("The old copy at \(plan.app.path) is still there; delete it once you've checked the new one.")
+                }
+            } else {
+                notes.append("The app still reports \(plan.app.displayVersion ?? "the same version"); Homebrew has \(InventoryScanner.installedCaskVersions()[token] ?? plan.targetVersion).")
             }
         }
         var record = entry(plan, method: "brew reinstall --cask \(token)", notes: notes)

@@ -86,7 +86,8 @@ public struct UpdateChecker: Sendable {
                     && (merged[app.id] ?? []).allSatisfy { $0.matchStrength < .name || $0.isStale }
             }
             if !unmatched.isEmpty {
-                let rest = Inventory(apps: unmatched, installedCaskTokens: inventory.installedCaskTokens)
+                let rest = Inventory(apps: unmatched, installedCaskTokens: inventory.installedCaskTokens,
+                                     installedCaskVersions: inventory.installedCaskVersions)
                 let more = await withTaskGroup(of: ProviderReport.self) { group in
                     for provider in fallbackProviders {
                         group.addTask { await provider.check(rest) }

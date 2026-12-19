@@ -55,7 +55,8 @@ public struct HomebrewCaskProvider: UpdateProvider {
                 channel: cask.token.split(separator: "@").dropFirst().first.map(String.init),
                 note: Self.note(for: cask),
                 isStale: (cask.disabled || cask.deprecated) && cask.deprecationReason != "discontinued",
-                replacement: replacement
+                replacement: replacement,
+                installedCaskVersion: inventory.installedCaskVersions[cask.token]
             ), for: app)
         }
         return report

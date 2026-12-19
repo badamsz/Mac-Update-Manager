@@ -74,9 +74,23 @@ public struct Inventory: Sendable, Codable {
     public var apps: [InstalledApp]
     /// Tokens of casks Homebrew has installed (from the Caskroom).
     public var installedCaskTokens: Set<String>
+    /// The version Homebrew has installed of each cask (its Caskroom folder,
+    /// "7.50.3" or "17.3.0,4125"). An app's own version can lag behind it:
+    /// iStat Menus 7.50.3 still says 7.50 (2395).
+    public var installedCaskVersions: [String: String]
 
-    public init(apps: [InstalledApp], installedCaskTokens: Set<String> = []) {
+    public init(apps: [InstalledApp], installedCaskTokens: Set<String> = [], installedCaskVersions: [String: String] = [:]) {
         self.apps = apps
         self.installedCaskTokens = installedCaskTokens
+        self.installedCaskVersions = installedCaskVersions
+    }
+
+    private enum CodingKeys: String, CodingKey { case apps, installedCaskTokens, installedCaskVersions }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        apps = try c.decode([InstalledApp].self, forKey: .apps)
+        installedCaskTokens = try c.decodeIfPresent(Set<String>.self, forKey: .installedCaskTokens) ?? []
+        installedCaskVersions = try c.decodeIfPresent([String: String].self, forKey: .installedCaskVersions) ?? [:]
     }
 }

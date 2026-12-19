@@ -6,6 +6,11 @@ The release workflow publishes the section for each tag as its GitHub release no
 
 ## [Unreleased]
 
+### Fixed
+
+- **Homebrew updates could move the new app to the Trash.** Some apps keep their old version number after an update — iStat Menus 7.50.3 still says 7.50 (2395). Mac Update Manager took that to mean Homebrew had done nothing, reinstalled, and then moved what it thought was a stale copy to the Trash: the app Homebrew had just installed. It now also checks the version Homebrew records, and only treats a copy as stale when Homebrew says it installs an app with a different name. If this happened to you, put the app back from the Trash, or run `brew reinstall --cask` for it.
+- **Apps updated by Homebrew no longer keep showing the same update.** When Homebrew has an app's latest version installed and the app's own version agrees as far as it goes (7.50 against 7.50.3), it shows as up to date.
+
 ## [0.1.7] - 2026-12-18
 
 Updates no longer stop at apps whose helpers won't quit: you can now force quit them, including background services macOS keeps running, such as iStat Menus' daemon. If you're on 0.1.3 or later, this update arrives through self-update.

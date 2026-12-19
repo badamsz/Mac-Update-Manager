@@ -160,11 +160,20 @@ struct ContentView: View {
         .alert(Text(quitTitle), isPresented: Binding(
             get: { model.quitQuestion != nil }, set: { if !$0 { model.answerQuit(.cancel) } }),
             presenting: model.quitQuestion) { question in
-            Button(question.request.reason == .update ? "Quit and Update" : "Quit and Remove") { model.answerQuit(.quit) }
-            Button("Always Quit Without Asking") { model.answerQuit(.quit, always: true) }
+            if question.request.isForce {
+                Button("Force Quit", role: .destructive) { model.answerQuit(.quit) }
+                Button("Always Force Quit Without Asking") { model.answerQuit(.quit, always: true) }
+            } else {
+                Button(question.request.reason == .update ? "Quit and Update" : "Quit and Remove") { model.answerQuit(.quit) }
+                Button("Always Quit Without Asking") { model.answerQuit(.quit, always: true) }
+            }
             Button("Cancel", role: .cancel) { model.answerQuit(.cancel) }
         } message: { question in
-            Text("\(question.request.summary)\n\n\(question.request.details)\n\nEach is asked to quit, as if you chose Quit, so an app with unsaved work can ask you to save it. \(question.request.reason == .update ? "The app opens again after the update." : "")")
+            if question.request.isForce {
+                Text("\(question.request.summary)\n\n\(question.request.details)")
+            } else {
+                Text("\(question.request.summary)\n\n\(question.request.details)\n\nEach is asked to quit, as if you chose Quit, so an app with unsaved work can ask you to save it. \(question.request.reason == .update ? "The app opens again after the update." : "")")
+            }
         }
         .alert("Mac Update Manager", isPresented: Binding(
             get: { model.alertMessage != nil }, set: { if !$0 { model.alertMessage = nil } })) {
@@ -175,8 +184,7 @@ struct ContentView: View {
     }
 
     private var quitTitle: String {
-        guard let request = model.quitQuestion?.request else { return "Quit?" }
-        return request.reason == .update ? "Quit \(request.app.name) to update it?" : "Quit \(request.app.name) to remove it?"
+        model.quitQuestion?.request.title ?? "Quit?"
     }
 
     private func sidebarRow(_ section: AppModel.Section, badge: Int) -> some View {

@@ -57,6 +57,8 @@ private struct GeneralSettings: View {
             }
             Section {
                 Toggle("Quit apps and their background processes without asking", isOn: $settings.quitAppsWithoutAsking)
+                Toggle("Force quit what doesn't quit when asked", isOn: $settings.forceQuitWithoutAsking)
+                    .help("Without asking first: anything still running after the normal quit is stopped at once, along with the background service behind it. Unsaved work in it is lost.")
             } header: {
                 Text("Installing and removing")
             } footer: {

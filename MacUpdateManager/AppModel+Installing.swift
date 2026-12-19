@@ -105,7 +105,11 @@ extension AppModel {
     /// you've chosen to quit them without asking. Nobody is asked for the
     /// background agent's installs: open apps are left for later.
     func askQuit(_ request: QuitRequest) async -> QuitDecision {
-        if settings.quitAppsWithoutAsking { return .quit }
+        if request.isForce {
+            if settings.forceQuitWithoutAsking { return .quit }
+        } else if settings.quitAppsWithoutAsking {
+            return .quit
+        }
         if unattendedInstalls.contains(request.app.id) { return .cancel }
         // One question at a time (an uninstall can run beside the queue).
         while quitQuestion != nil { try? await Task.sleep(nanoseconds: 200_000_000) }
@@ -118,7 +122,9 @@ extension AppModel {
     func answerQuit(_ decision: QuitDecision, always: Bool = false) {
         guard let question = quitQuestion else { return }
         quitQuestion = nil
-        if always, decision == .quit { settings.quitAppsWithoutAsking = true }
+        if always, decision == .quit {
+            if question.request.isForce { settings.forceQuitWithoutAsking = true } else { settings.quitAppsWithoutAsking = true }
+        }
         question.reply.resume(returning: decision)
     }
 

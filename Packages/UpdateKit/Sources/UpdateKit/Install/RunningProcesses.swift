@@ -50,11 +50,22 @@ public struct QuitRequest: Sendable {
     public var app: InstalledApp
     public var processes: [RunningProcess]
     public var reason: Reason
+    /// These were asked to quit and didn't: the question is whether to
+    /// force them (SIGKILL, and stop the background service behind them).
+    public var isForce: Bool
 
-    public init(app: InstalledApp, processes: [RunningProcess], reason: Reason) {
+    public init(app: InstalledApp, processes: [RunningProcess], reason: Reason, isForce: Bool = false) {
         self.app = app
         self.processes = processes
         self.reason = reason
+        self.isForce = isForce
+    }
+
+    /// "Quit zoom.us to update it?" / "Force quit what's still running?"
+    public var title: String {
+        let verb = reason == .update ? "update" : "remove"
+        if isForce { return "\(ProcessMatcher.joined(processes.map(\.name))) didn't quit. Force quit to \(verb) \(app.name)?" }
+        return "Quit \(app.name) to \(verb) it?"
     }
 
     /// "Zoom and 2 background processes are running."
@@ -64,6 +75,9 @@ public struct QuitRequest: Sendable {
         var parts = foreground
         if background > 0 { parts.append(background == 1 ? "1 background process" : "\(background) background processes") }
         let list = ProcessMatcher.joined(parts)
+        if isForce {
+            return "\(list) \(processes.count == 1 ? "is" : "are") still running from \(app.name). Force quitting stops \(processes.count == 1 ? "it" : "them") at once, and any background service behind them; unsaved work in them is lost. Ones that belong to the system ask for your password."
+        }
         return "\(list) \(processes.count == 1 ? "is" : "are") running from \(app.name)."
     }
 

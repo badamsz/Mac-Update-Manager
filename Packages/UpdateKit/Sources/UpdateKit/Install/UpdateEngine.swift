@@ -107,29 +107,37 @@ public struct UpdateEngine: Sendable {
     public func install(_ plan: UpdatePlan, progress: @escaping @Sendable (InstallStage) -> Void = { _ in },
                         transfer: @escaping @Sendable (TransferProgress) -> Void = { _ in }) async throws -> InstallOutcome {
         progress(.preparing)
-        let outcome: InstallOutcome
-        switch plan.method {
-        case let .manual(_, reason):
-            throw InstallError.needsManual(reason)
-        case let .appStore(trackID, page):
-            outcome = try await updateFromAppStore(plan, trackID: trackID, page: page)
-        case let .homebrewCask(token):
-            // Homebrew replaces the bundle under a running app; quit it first.
-            progress(.waitingToQuit)
-            let wasRunning = try await quitBlocking(plan.app, reason: .update)
-            progress(.runningHomebrew)
-            outcome = try await brewUpgrade(plan, token: token)
-            if wasRunning { await reopen(plan.app.path) }
-        case let .githubRelease(repository, tag, version):
-            let assets = try await GitHubAssets(fetcher: fetcher).release(repository: repository, tag: tag)
-            guard let url = GitHubAssets.pick(assets.map(\.url)) else { throw InstallError.noMacAsset(repository) }
-            // GitHub's published digest, when the API (token) was used.
-            let digest = assets.first { $0.url == url }?.sha256
-            let spec = DownloadSpec(url: url, source: .github, version: version, sha256: digest)
-            outcome = try await downloadAndInstall(plan, spec: spec, progress: progress, transfer: transfer)
-        case let .download(spec):
-            outcome = try await downloadAndInstall(plan, spec: spec, progress: progress, transfer: transfer)
+        var outcome: InstallOutcome
+        do {
+            switch plan.method {
+            case let .manual(_, reason):
+                throw InstallError.needsManual(reason)
+            case let .appStore(trackID, page):
+                outcome = try await updateFromAppStore(plan, trackID: trackID, page: page)
+            case let .homebrewCask(token):
+                // Homebrew replaces the bundle under a running app; quit it first.
+                progress(.waitingToQuit)
+                let wasRunning = try await quitBlocking(plan.app, reason: .update)
+                progress(.runningHomebrew)
+                outcome = try await brewUpgrade(plan, token: token)
+                if wasRunning { await reopen(plan.app.path) }
+            case let .githubRelease(repository, tag, version):
+                let assets = try await GitHubAssets(fetcher: fetcher).release(repository: repository, tag: tag)
+                guard let url = GitHubAssets.pick(assets.map(\.url)) else { throw InstallError.noMacAsset(repository) }
+                // GitHub's published digest, when the API (token) was used.
+                let digest = assets.first { $0.url == url }?.sha256
+                let spec = DownloadSpec(url: url, source: .github, version: version, sha256: digest)
+                outcome = try await downloadAndInstall(plan, spec: spec, progress: progress, transfer: transfer)
+            case let .download(spec):
+                outcome = try await downloadAndInstall(plan, spec: spec, progress: progress, transfer: transfer)
+            }
+        } catch {
+            // A background service a force quit stopped is started again
+            // whether or not the update worked.
+            _ = await restoreStoppedJobs(for: plan.app)
+            throw error
         }
+        if let note = await restoreStoppedJobs(for: plan.app) { outcome.message += " " + note }
         UpdateHistory.append(outcome.entry, at: historyURL)
         progress(.done)
         return outcome
@@ -388,10 +396,76 @@ public struct UpdateEngine: Sendable {
             throw InstallError.leftRunning(app.name)
         }
         let remaining = await ProcessMatcher.terminate(found, timeout: quitTimeout)
-        guard remaining.isEmpty else {
-            throw InstallError.appStillRunning(ProcessMatcher.joined(remaining.map(\.name)))
+        if !remaining.isEmpty {
+            // Only when asked: never forced without a Force Quit answer.
+            let force = QuitRequest(app: app, processes: remaining, reason: reason, isForce: true)
+            guard let confirmQuit, await confirmQuit(force) == .quit else {
+                throw InstallError.appStillRunning(ProcessMatcher.joined(remaining.map(\.name)))
+            }
+            try await forceQuit(remaining, of: app)
         }
         return ProcessMatcher.includesApp(found, appPath: app.path)
+    }
+
+    /// Background services stopped by a force quit, to load again after the
+    /// update (see `restoreStoppedJobs`).
+    private static let stoppedJobs = StoppedJobs()
+
+    /// Boots out the launchd jobs running the app's code (or the process
+    /// would come straight back), then SIGKILLs what's left — as an
+    /// administrator when a job is a daemon or a process isn't ours.
+    private func forceQuit(_ processes: [RunningProcess], of app: InstalledApp) async throws {
+        let jobs = ForceQuit.jobs(appPath: app.path, folders: PackageInspector.standardLaunchFolders)
+        let others = processes.contains { kill($0.pid, 0) != 0 && errno == EPERM }
+        let script = ForceQuit.script(jobs: jobs, pids: processes.map(\.pid), uid: getuid())
+        do {
+            if ForceQuit.needsAdministrator(jobs: jobs, othersProcesses: others) {
+                try await privileged.run(script, prompt: "Mac Update Manager needs your password to force quit what's running from \(app.name).")
+            } else {
+                _ = try await ProcessRunner.run("/bin/sh", ["-c", script], timeout: 60)
+            }
+        } catch {
+            throw InstallError.appStillRunning("\(ProcessMatcher.joined(processes.map(\.name))) (force quit failed: \(error.localizedDescription))")
+        }
+        await Self.stoppedJobs.set(jobs, for: app.path)
+        // Give launchd a moment, then check nothing came back.
+        let deadline = Date().addingTimeInterval(5)
+        var still: [RunningProcess] = []
+        repeat {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            still = ProcessMatcher.blocking(await ProcessMatcher.running(), appPath: app.path,
+                                            excludingPID: ProcessInfo.processInfo.processIdentifier)
+        } while !still.isEmpty && Date() < deadline
+        guard still.isEmpty else {
+            throw InstallError.appStillRunning("\(ProcessMatcher.joined(still.map(\.name))) (it came back after a force quit)")
+        }
+    }
+
+    /// Forgets stopped jobs without loading them (the app is being removed).
+    func discardStoppedJobs(for app: InstalledApp) async {
+        _ = await Self.stoppedJobs.take(for: app.path)
+    }
+
+    /// Loads background services a force quit stopped, once the update is
+    /// in place. Jobs inside the app come back when it opens.
+    func restoreStoppedJobs(for app: InstalledApp) async -> String? {
+        let jobs = await Self.stoppedJobs.take(for: app.path)
+        guard !jobs.isEmpty else { return nil }
+        if let script = ForceQuit.restoreScript(jobs: jobs, uid: getuid()) {
+            do {
+                if jobs.contains(where: { $0.isDaemon && !$0.isInBundle }) {
+                    try await privileged.run(script, prompt: "Mac Update Manager needs your password to start \(app.name)'s background service again.")
+                } else {
+                    _ = try await ProcessRunner.run("/bin/sh", ["-c", script], timeout: 60)
+                }
+            } catch {
+                Log.install.error("Couldn't restart \(app.name)'s background services: \(error.localizedDescription)")
+                return "\(app.name)'s background service was stopped and couldn't be started again; restart your Mac or open \(app.name)."
+            }
+        }
+        return jobs.contains(where: \.isInBundle)
+            ? "\(app.name)'s background service was stopped; it starts again when \(app.name) opens."
+            : "\(app.name)'s background service was stopped and started again."
     }
 
     /// Opens an app again (without bringing it forward) after an update.

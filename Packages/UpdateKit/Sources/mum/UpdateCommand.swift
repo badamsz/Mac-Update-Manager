@@ -14,6 +14,7 @@ struct Update: AsyncParsableCommand {
     @Flag(help: "Update every app that has an update.") var all = false
     @Flag(help: "Show how each update would be installed; change nothing.") var dryRun = false
     @Flag(name: [.customShort("y"), .long], help: "Don't ask before installing.") var yes = false
+    @Flag(help: "Force quit what doesn't quit when asked (and its background service), without asking.") var forceQuit = false
     @Flag(help: "Print the plans as JSON (and install nothing).") var json = false
     @Option(help: ArgumentHelp("Plan from a saved `mum check --json --all` instead of checking now.", valueName: "file"))
     var results: String?
@@ -76,7 +77,7 @@ struct Update: AsyncParsableCommand {
         if !yes, !confirm("Previous versions go to the Trash; you'll be asked before open apps are quit. Install?") {
             return print("Nothing installed.")
         }
-        let engine = UpdateEngine(confirmSigner: Self.askAboutSigner, confirmQuit: quitConfirmer(yes: yes))
+        let engine = UpdateEngine(confirmSigner: Self.askAboutSigner, confirmQuit: quitConfirmer(yes: yes, forceQuit: forceQuit))
         var failed = 0
         for plan in automatic {
             print("\(plan.app.name) \(plan.targetVersion):")
@@ -134,6 +135,7 @@ struct Uninstall: AsyncParsableCommand {
     @Flag(help: "Also remove what its installer package added (stops its background services; asks for your password).") var package = false
     @Flag(help: "Show what would be removed; change nothing.") var dryRun = false
     @Flag(name: [.customShort("y"), .long], help: "Don't ask.") var yes = false
+    @Flag(help: "Force quit what doesn't quit when asked (and its background service), without asking.") var forceQuit = false
 
     func run() async throws {
         #if os(macOS)
@@ -143,7 +145,7 @@ struct Uninstall: AsyncParsableCommand {
         }
         if target.isAppleSystemApp { fail("\(target.name) is part of macOS") }
         if target.isMacPortsApp { fail("MacPorts installed \(target.name): remove its port with `mum ports uninstall <port>` (or sudo port uninstall), so MacPorts' records stay right.") }
-        let uninstaller = Uninstaller(engine: UpdateEngine(confirmQuit: quitConfirmer(yes: yes)))
+        let uninstaller = Uninstaller(engine: UpdateEngine(confirmQuit: quitConfirmer(yes: yes, forceQuit: forceQuit)))
         let plan = await uninstaller.plan(for: target, cask: nil, installedCasks: inventory.installedCaskTokens)
         let bytes = ByteCountFormatter.string(fromByteCount: plan.leftoverSize, countStyle: .file)
         print("\(target.name) \(target.displayVersion ?? "") at \(target.path)")

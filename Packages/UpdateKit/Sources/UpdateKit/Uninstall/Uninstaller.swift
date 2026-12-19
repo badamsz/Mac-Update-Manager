@@ -96,6 +96,7 @@ public struct Uninstaller: Sendable {
                           packageItems: [PackageItem] = []) async throws -> UninstallOutcome {
         let app = plan.app
         _ = try await engine.quitBlocking(app, reason: .uninstall)
+        await engine.discardStoppedJobs(for: app)
 
         var notes: [String] = []
         var trashed: String?

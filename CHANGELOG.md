@@ -6,6 +6,10 @@ The release workflow publishes the section for each tag as its GitHub release no
 
 ## [Unreleased]
 
+### Added
+
+- **Force Quit.** When an app or one of its background processes doesn't quit when asked — like iStat Menus' daemon, which stopped its update with "com.bjango.istatmenus.daemon did not quit" — you're now offered **Force Quit**. Mac Update Manager stops the background service behind it (otherwise macOS would start it again straight away), stops the process, and starts the service again after the update; one that belongs to the system asks for your password. Turn on **Force quit what doesn't quit when asked** in Settings › General to skip the question, or use `mum update --force-quit`. Automatic updates never force quit.
+
 ## [0.1.6] - 2026-12-17
 
 Homebrew updates that need your administrator password, such as Google Chrome's, now ask for it with the macOS password dialog instead of failing. If you're on 0.1.3 or later, this update arrives through self-update.

@@ -87,10 +87,21 @@ func checkAndPrune(_ inventory: Inventory) async -> CheckRun {
 /// How `mum` answers "quit these to continue?": `--yes`, or the app's
 /// "quit without asking" setting, quits; otherwise it asks on a terminal
 /// and leaves everything running when nobody can answer.
-func quitConfirmer(yes: Bool) -> @Sendable (QuitRequest) async -> QuitDecision {
-    let quitWithoutAsking = yes
-        || UserDefaults(suiteName: SelfUpdate.bundleIdentifier)?.bool(forKey: "quitAppsWithoutAsking") == true
+/// Force quitting (what didn't quit when asked) needs `--force-quit`, the
+/// app's "force quit without asking" setting, or a yes at the prompt:
+/// `--yes` alone never forces anything.
+func quitConfirmer(yes: Bool, forceQuit: Bool = false) -> @Sendable (QuitRequest) async -> QuitDecision {
+    let defaults = UserDefaults(suiteName: SelfUpdate.bundleIdentifier)
+    let quitWithoutAsking = yes || defaults?.bool(forKey: "quitAppsWithoutAsking") == true
+    let forceWithoutAsking = forceQuit || defaults?.bool(forKey: "forceQuitWithoutAsking") == true
     return { request in
+        if request.isForce {
+            if forceWithoutAsking { return .quit }
+            guard isatty(STDIN_FILENO) != 0 else { return .cancel }
+            let lines = request.processes.map { "    \($0.label)" }.joined(separator: "\n")
+            print("\n  \(request.summary)\n\(lines)")
+            return confirm("  Force quit (unsaved work in them is lost)?") ? .quit : .cancel
+        }
         if quitWithoutAsking { return .quit }
         guard isatty(STDIN_FILENO) != 0 else { return .cancel }
         let lines = request.processes.map { "    \($0.label)" }.joined(separator: "\n")

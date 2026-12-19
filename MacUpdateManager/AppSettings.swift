@@ -25,6 +25,9 @@ final class AppSettings {
     /// Quit an app and its background processes for an update or removal
     /// without asking first. `mum` reads this too.
     var quitAppsWithoutAsking: Bool { didSet { defaults.set(quitAppsWithoutAsking, forKey: "quitAppsWithoutAsking") } }
+    /// Force quit what doesn't quit when asked (and stop the background
+    /// service behind it) without asking. `mum` reads this too.
+    var forceQuitWithoutAsking: Bool { didSet { defaults.set(forceQuitWithoutAsking, forKey: "forceQuitWithoutAsking") } }
     var showInMenuBar: Bool { didSet { defaults.set(showInMenuBar, forKey: "showInMenuBar") } }
     /// With the menu bar item shown, closing the window hides the Dock icon.
     var hideDockIconWhenClosed: Bool { didSet { defaults.set(hideDockIconWhenClosed, forKey: "hideDockIconWhenClosed") } }
@@ -47,7 +50,7 @@ final class AppSettings {
     init() {
         defaults.register(defaults: [
             "checkIntervalHours": 6, "notificationsEnabled": true, "quietHoursEnabled": false,
-            "quietStart": 22 * 60, "quietEnd": 7 * 60, "autoUpgradeFormulae": false, "quitAppsWithoutAsking": false,
+            "quietStart": 22 * 60, "quietEnd": 7 * 60, "autoUpgradeFormulae": false, "quitAppsWithoutAsking": false, "forceQuitWithoutAsking": false,
             "showInMenuBar": true, "hideDockIconWhenClosed": true,
             "checkAppUpdates": true, "appUpdateBetas": false,
         ])
@@ -57,6 +60,7 @@ final class AppSettings {
         quietHours = QuietHours(startMinute: defaults.integer(forKey: "quietStart"), endMinute: defaults.integer(forKey: "quietEnd"))
         autoUpgradeFormulae = defaults.bool(forKey: "autoUpgradeFormulae")
         quitAppsWithoutAsking = defaults.bool(forKey: "quitAppsWithoutAsking")
+        forceQuitWithoutAsking = defaults.bool(forKey: "forceQuitWithoutAsking")
         showInMenuBar = defaults.bool(forKey: "showInMenuBar")
         hideDockIconWhenClosed = defaults.bool(forKey: "hideDockIconWhenClosed")
         notifiedKeys = Set(defaults.stringArray(forKey: "notifiedKeys") ?? [])

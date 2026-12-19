@@ -6,6 +6,10 @@ The release workflow publishes the section for each tag as its GitHub release no
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-18
+
+Fixes Homebrew updates of apps that keep their old version number, such as iStat Menus: they could end up in the Trash, and kept showing the same update. Please update — if you're on 0.1.3 or later, this arrives through self-update.
+
 ### Fixed
 
 - **Homebrew updates could move the new app to the Trash.** Some apps keep their old version number after an update — iStat Menus 7.50.3 still says 7.50 (2395). Mac Update Manager took that to mean Homebrew had done nothing, reinstalled, and then moved what it thought was a stale copy to the Trash: the app Homebrew had just installed. It now also checks the version Homebrew records, and only treats a copy as stale when Homebrew says it installs an app with a different name. If this happened to you, put the app back from the Trash, or run `brew reinstall --cask` for it.
@@ -108,7 +112,8 @@ The first release of Mac Update Manager: find updates for your Mac apps and Home
 - **Stay informed:** optional background checks, menu-bar status, notifications, and automatic updates for eligible apps.
 - **Review and control matches:** confirm or reject matches, ignore apps or versions, follow beta channels, and set GitHub or Homebrew sources.
 
-[Unreleased]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.7...HEAD
+[Unreleased]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.8...HEAD
+[0.1.8]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.4...v0.1.5

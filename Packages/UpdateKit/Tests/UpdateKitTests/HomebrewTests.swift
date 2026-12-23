@@ -6,6 +6,17 @@ final class HomebrewTests: XCTestCase {
         try HomebrewCaskCatalog(data: Fixture.data("casks.json"))
     }
 
+    func testParsesInstallerPackageNames() throws {
+        let cask = try XCTUnwrap(HomebrewCaskCatalog.parse([
+            "token": "jump-desktop-connect", "version": "10.17.26",
+            "artifacts": [["pkg": [".jdc.sparkle_guided.pkg"]],
+                          ["uninstall": [["pkgutil": "com.p5sys.jump.connect", "signal": ["QUIT", "com.p5sys.jump.connect"]]]]],
+        ]))
+        XCTAssertEqual(cask.packageNames, [".jdc.sparkle_guided.pkg"])
+        XCTAssertTrue(cask.appNames.isEmpty)
+        XCTAssertEqual(cask.bundleIdentifiers, ["com.p5sys.jump.connect"])
+    }
+
     func testParsesAppNamesBundleIDsAndVersions() throws {
         let catalog = try catalog()
         XCTAssertEqual(catalog.count, 21)

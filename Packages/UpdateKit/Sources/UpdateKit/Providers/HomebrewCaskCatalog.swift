@@ -27,6 +27,9 @@ public struct HomebrewCaskCatalog: Sendable {
         public var teamIdentifiers: [String] = []
         /// Files the cask removes on uninstall/zap ("~/Library/Caches/com.foo*").
         public var zapPaths: [String] = []
+        /// Installer packages the cask runs, by name in its download
+        /// (Jump Desktop Connect: ".jdc.sparkle_guided.pkg", a hidden file).
+        public var packageNames: [String] = []
 
         /// Every ID the cask names, strongest first.
         public var allIdentifiers: [String] { bundleIdentifiers + relatedIdentifiers }
@@ -146,7 +149,12 @@ public struct HomebrewCaskCatalog: Sendable {
         var appNames: [String] = []
         var bundleIDs: [String] = []
         var paths: [String] = []
+        var packages: [String] = []
         for artifact in artifacts {
+            // {"pkg": ["Foo.pkg"]} or {"pkg": ["Foo.pkg", {"choices": …}]}.
+            if let pkg = (artifact["pkg"] as? [Any])?.first as? String {
+                packages.append(pkg)
+            }
             if let apps = artifact["app"] as? [Any] {
                 // {"app": ["Foo.app"], "target": "/Applications/Foo.app"}.
                 // The installed name is the target's; older payloads put the
@@ -180,7 +188,8 @@ public struct HomebrewCaskCatalog: Sendable {
             bundleIdentifiers: Array(Set(bundleIDs.filter(looksLikeBundleID))).sorted(),
             relatedIdentifiers: Array(Set(paths.compactMap(identifier(inPath:))).subtracting(bundleIDs)).sorted(),
             teamIdentifiers: Array(Set(paths.compactMap(teamIdentifier(inPath:)))).sorted(),
-            zapPaths: Array(Set(paths)).sorted()
+            zapPaths: Array(Set(paths)).sorted(),
+            packageNames: packages
         )
     }
 

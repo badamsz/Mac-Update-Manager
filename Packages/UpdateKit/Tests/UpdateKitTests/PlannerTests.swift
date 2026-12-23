@@ -58,6 +58,21 @@ final class PlannerTests: XCTestCase {
         XCTAssertNil(plan.adoptCask, "Installer finishes after we're done; nothing to adopt then")
     }
 
+    /// Jump Desktop Connect: a disk image whose cask runs a hidden package.
+    func testPackagesInsideDiskImagesAreNotAdopted() throws {
+        let app = InstalledApp.make("Jump Desktop Connect", version: "10.17.20", bundleID: "com.p5sys.jump.connect")
+        let r = result(app, [VersionCandidate(source: .homebrewCask, version: "10.17.26", matchStrength: .verified,
+                                              identifier: "jump-desktop-connect",
+                                              downloadURL: URL(string: "https://mirror.jumpdesktop.com/downloads/connect/JumpDesktopConnect-10.17.26.dmg"),
+                                              sha256: "abc", packageNames: [".jdc.sparkle_guided.pkg"])])
+        let plan = try XCTUnwrap(planner.plan(r))
+        guard case let .download(spec) = plan.method else { return XCTFail("expected a download") }
+        XCTAssertEqual(spec.kind, .dmg)
+        XCTAssertEqual(spec.packageNames, [".jdc.sparkle_guided.pkg"])
+        XCTAssertNil(plan.adoptCask)
+        XCTAssertTrue(plan.method.summary.contains("opened in Installer"), plan.method.summary)
+    }
+
     func testGitHubOnlyVersionResolvesAssetsLater() throws {
         let app = InstalledApp.make("balenaEtcher", version: "2.1.6", bundleID: "io.balena.etcher")
         let r = result(app, [

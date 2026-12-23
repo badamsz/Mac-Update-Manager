@@ -9,6 +9,7 @@ The release workflow publishes the section for each tag as its GitHub release no
 ### Fixed
 
 - **Clearer Open at login errors.** Turning on **Open at login** could fail with just "The operation couldn't be completed. Operation not permitted". Now it says why: macOS has Mac Update Manager turned off under System Settings › General › Login Items & Extensions (with a button that opens it), or this copy isn't the one in your Applications folder. The switch updates when you come back from System Settings.
+- **Apps installed by a hidden installer package update again.** Jump Desktop Connect failed with "The download does not contain the app." Its disk image holds only a hidden installer package; Mac Update Manager now finds the package Homebrew names and opens it in Installer, and no longer says the app will then be managed by Homebrew.
 
 ## [0.1.8] - 2026-12-18
 

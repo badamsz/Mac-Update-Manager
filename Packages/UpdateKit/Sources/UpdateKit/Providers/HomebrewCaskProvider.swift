@@ -56,7 +56,8 @@ public struct HomebrewCaskProvider: UpdateProvider {
                 note: Self.note(for: cask),
                 isStale: (cask.disabled || cask.deprecated) && cask.deprecationReason != "discontinued",
                 replacement: replacement,
-                installedCaskVersion: inventory.installedCaskVersions[cask.token]
+                installedCaskVersion: inventory.installedCaskVersions[cask.token],
+                packageNames: cask.packageNames.isEmpty ? nil : cask.packageNames
             ), for: app)
         }
         return report

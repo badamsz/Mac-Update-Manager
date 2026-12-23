@@ -47,4 +47,20 @@ final class AppPickerTests: XCTestCase {
         XCTAssertEqual(AppPicker.pick(in: folder, matching: foo)?.lastPathComponent, "Foo 2.app",
                        "the only app; the bundle ID check decides whether it may replace Foo")
     }
+
+    /// Jump Desktop Connect's disk image: the package Homebrew runs is hidden.
+    func testFindsTheNamedPackageEvenWhenHidden() throws {
+        let mount = FileManager.default.temporaryDirectory.appendingPathComponent("Jump-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: mount, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: mount) }
+        for name in [".jdc.sparkle_guided.pkg", "._.jdc.sparkle_guided.pkg", "Other.pkg", "Read Me.rtf"] {
+            try Data().write(to: mount.appendingPathComponent(name))
+        }
+        XCTAssertEqual(AppPicker.package(in: mount, named: [".jdc.sparkle_guided.pkg"])?.lastPathComponent,
+                       ".jdc.sparkle_guided.pkg")
+        XCTAssertEqual(AppPicker.package(in: mount, named: [])?.lastPathComponent, "Other.pkg",
+                       "without a name, only visible packages")
+        XCTAssertNil(AppPicker.package(in: mount, named: ["Missing.pkg"]), "a named package is the only one taken")
+        XCTAssertTrue(AppPicker.apps(in: mount, depth: 2).isEmpty)
+    }
 }

@@ -241,7 +241,8 @@ public struct UpdateEngine: Sendable {
         progress(.extracting)
         let staging = work.appendingPathComponent("staging", isDirectory: true)
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
-        let packageInImage = try await extract(file, kind: kind, into: staging, work: work, for: plan.app)
+        let packageInImage = try await extract(file, kind: kind, into: staging, work: work, for: plan.app,
+                                               packages: spec.packageNames ?? [])
         if let packageInImage {
             keepWork = true
             return try await openPackage(packageInImage, plan: plan, spec: spec)
@@ -314,7 +315,8 @@ public struct UpdateEngine: Sendable {
 
     /// Unpacks into `staging`. Returns an installer package when a disk
     /// image holds one instead of an app.
-    private func extract(_ file: URL, kind: ArchiveKind, into staging: URL, work: URL, for target: InstalledApp) async throws -> URL? {
+    private func extract(_ file: URL, kind: ArchiveKind, into staging: URL, work: URL, for target: InstalledApp,
+                         packages: [String]) async throws -> URL? {
         switch kind {
         case .zip:
             _ = try await run("/usr/bin/ditto", ["-x", "-k", file.path, staging.path])
@@ -327,6 +329,18 @@ public struct UpdateEngine: Sendable {
             _ = try await run("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-noautoopen", "-noverify",
                                                    "-mountpoint", mount.path, file.path], input: Data("Y\n".utf8))
             defer { Task { _ = try? await run("/usr/bin/hdiutil", ["detach", mount.path, "-force"]) } }
+            // The cask says which installer package to run: that one, even
+            // hidden (Jump Desktop Connect's ".jdc.sparkle_guided.pkg").
+            if !packages.isEmpty {
+                guard let pkg = AppPicker.package(in: mount, named: packages) else {
+                    _ = try? await run("/usr/bin/hdiutil", ["detach", mount.path, "-force"])
+                    throw InstallError.commandFailed("The download doesn't contain the installer Homebrew names (\(packages.joined(separator: ", "))).")
+                }
+                let copy = work.appendingPathComponent(pkg.lastPathComponent)
+                _ = try await run("/usr/bin/ditto", [pkg.path, copy.path])
+                _ = try? await run("/usr/bin/hdiutil", ["detach", mount.path, "-force"])
+                return copy
+            }
             // The app being updated, not just the first one: a disk image can
             // hold others (PreForm's has FormWashCureUpdater.app). With no
             // match, the first, so the bundle ID check explains what's wrong.
@@ -335,7 +349,7 @@ public struct UpdateEngine: Sendable {
                 _ = try? await run("/usr/bin/hdiutil", ["detach", mount.path, "-force"])
                 return nil
             }
-            if let pkg = Self.find(in: mount, depth: 2, where: { ["pkg", "mpkg"].contains($0.pathExtension.lowercased()) }) {
+            if let pkg = AppPicker.package(in: mount, named: []) {
                 let copy = work.appendingPathComponent(pkg.lastPathComponent)
                 _ = try await run("/usr/bin/ditto", [pkg.path, copy.path])
                 _ = try? await run("/usr/bin/hdiutil", ["detach", mount.path, "-force"])

@@ -67,10 +67,12 @@ public struct UpdatePlanner: Sendable {
                 edSignature: chosen.edSignature,
                 edPublicKey: chosen.source == .sparkle ? app.sparklePublicKey : nil)
             spec.appUpdatesItself = chosen.selfUpdating ? true : nil
+            spec.packageNames = chosen.packageNames
             // Installer packages finish in Installer, after we're done, so
             // there is nothing to adopt at that point.
+            let isPackage = spec.kind == .pkg || !(spec.packageNames ?? []).isEmpty
             return UpdatePlan(app: app, targetVersion: target, method: .download(spec),
-                              adoptCask: spec.kind == .pkg ? nil : adopt)
+                              adoptCask: isPackage ? nil : adopt)
         }
 
         if let github = result.candidates.first(where: { $0.source == .github && isTarget($0) }),

@@ -32,6 +32,9 @@ public struct DownloadSpec: Codable, Sendable, Hashable {
     public var kind: ArchiveKind?
     /// The source says the app updates itself (Homebrew's auto_updates).
     public var appUpdatesItself: Bool?
+    /// The installer packages to run from the download, by name (a cask's
+    /// `pkg`): found even when hidden, and only those.
+    public var packageNames: [String]?
 
     public init(url: URL, source: UpdateSource, version: String, sha256: String? = nil, sha512: String? = nil,
                 edSignature: String? = nil, edPublicKey: String? = nil, kind: ArchiveKind? = nil) {
@@ -85,6 +88,10 @@ public enum UpdateMethod: Codable, Sendable, Hashable {
         switch self {
         case .appStore: "Mac App Store"
         case let .homebrewCask(token): "brew upgrade --cask \(token)"
+        case let .download(spec) where spec.kind == .pkg || !(spec.packageNames ?? []).isEmpty:
+            spec.verification.hasPublishedCheck
+                ? "Installer package from \(spec.source.displayName), checked by \(spec.verification) and opened in Installer"
+                : "Installer package from \(spec.source.displayName), opened in Installer"
         case let .download(spec):
             !spec.verification.hasPublishedCheck
                 ? "Download from \(spec.source.displayName), checked by code signature and Team ID"

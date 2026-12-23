@@ -99,6 +99,8 @@ public struct VersionCandidate: Hashable, Sendable, Codable {
     /// For a Homebrew cask that's installed: the version Homebrew has
     /// (its Caskroom), which can be newer than the app's own version string.
     public var installedCaskVersion: String?
+    /// Installer packages a Homebrew cask runs from its download, by name.
+    public var packageNames: [String]?
 
     public init(
         source: UpdateSource,
@@ -118,7 +120,8 @@ public struct VersionCandidate: Hashable, Sendable, Codable {
         note: String? = nil,
         isStale: Bool = false,
         replacement: String? = nil,
-        installedCaskVersion: String? = nil
+        installedCaskVersion: String? = nil,
+        packageNames: [String]? = nil
     ) {
         self.source = source
         self.version = version
@@ -138,6 +141,7 @@ public struct VersionCandidate: Hashable, Sendable, Codable {
         self.isStale = isStale
         self.replacement = replacement
         self.installedCaskVersion = installedCaskVersion
+        self.packageNames = packageNames
     }
 
     public var parsedVersion: AppVersion? { AppVersion(version) }

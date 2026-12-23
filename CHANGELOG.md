@@ -6,6 +6,8 @@ The release workflow publishes the section for each tag as its GitHub release no
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-23
+
 ### Fixed
 
 - **Clearer Open at login errors.** Turning on **Open at login** could fail with just "The operation couldn't be completed. Operation not permitted". Now it says why: macOS has Mac Update Manager turned off under System Settings › General › Login Items & Extensions (with a button that opens it), or this copy isn't the one in your Applications folder. The switch updates when you come back from System Settings.
@@ -117,7 +119,8 @@ The first release of Mac Update Manager: find updates for your Mac apps and Home
 - **Stay informed:** optional background checks, menu-bar status, notifications, and automatic updates for eligible apps.
 - **Review and control matches:** confirm or reject matches, ignore apps or versions, follow beta channels, and set GitHub or Homebrew sources.
 
-[Unreleased]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.8...HEAD
+[Unreleased]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.9...HEAD
+[0.1.9]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/badamsz/Mac-Update-Manager/compare/v0.1.5...v0.1.6

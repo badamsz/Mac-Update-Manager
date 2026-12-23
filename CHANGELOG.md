@@ -6,6 +6,10 @@ The release workflow publishes the section for each tag as its GitHub release no
 
 ## [Unreleased]
 
+### Fixed
+
+- **Clearer Open at login errors.** Turning on **Open at login** could fail with just "The operation couldn't be completed. Operation not permitted". Now it says why: macOS has Mac Update Manager turned off under System Settings › General › Login Items & Extensions (with a button that opens it), or this copy isn't the one in your Applications folder. The switch updates when you come back from System Settings.
+
 ## [0.1.8] - 2026-12-18
 
 Fixes Homebrew updates of apps that keep their old version number, such as iStat Menus: they could end up in the Trash, and kept showing the same update. Please update — if you're on 0.1.3 or later, this arrives through self-update.

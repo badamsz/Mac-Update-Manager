@@ -82,9 +82,22 @@ final class AppSettings {
                 if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
                 launchAtLoginError = nil
             } catch {
-                launchAtLoginError = error.localizedDescription
+                Log.background.error("Login item change failed: \(error.localizedDescription)")
+                launchAtLoginError = AppLocation.loginItemAdvice(errorDescription: error.localizedDescription,
+                                                                 errorCode: (error as NSError).code,
+                                                                 location: AppLocation(bundlePath: Bundle.main.bundlePath))
+                launchAtLoginErrorIsSettings = AppLocation(bundlePath: Bundle.main.bundlePath) == .applications
             }
         }
+    }
+
+    /// The error points to System Settings (rather than the app's location).
+    private(set) var launchAtLoginErrorIsSettings = false
+
+    /// Reads the status again, after you come back from System Settings.
+    func refreshLoginItem() {
+        loginItemRevision += 1
+        if launchAtLoginError != nil, SMAppService.mainApp.status == .enabled { launchAtLoginError = nil }
     }
 
     /// macOS asks the user to approve the login item in System Settings.

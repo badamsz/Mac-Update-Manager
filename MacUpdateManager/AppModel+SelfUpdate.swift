@@ -24,11 +24,7 @@ extension AppModel {
     /// Why this copy can't replace itself, if it can't: macOS runs apps
     /// opened straight from Downloads or a disk image from a read-only copy.
     var appUpdateBlocker: String? {
-        let path = Bundle.main.bundlePath
-        if path.contains("/AppTranslocation/") || path.hasPrefix("/Volumes/") {
-            return "Move Mac Update Manager to your Applications folder and open it from there to update it."
-        }
-        return nil
+        AppLocation(bundlePath: Bundle.main.bundlePath).selfUpdateProblem
     }
 
     /// Asks GitHub for a newer release. A check you start shows the result

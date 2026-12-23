@@ -1,3 +1,5 @@
+import AppKit
+import ServiceManagement
 import SwiftUI
 import UpdateKit
 
@@ -23,12 +25,20 @@ private struct GeneralSettings: View {
         Form {
             Section {
                 Toggle("Open at login", isOn: $settings.launchAtLogin)
-                if settings.launchAtLoginNeedsApproval {
-                    Text("Approve Mac Update Manager in System Settings › General › Login Items.")
-                        .font(.caption).foregroundStyle(.orange)
-                }
-                if let error = settings.launchAtLoginError {
-                    Text(error).font(.caption).foregroundStyle(.red)
+                    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                        settings.refreshLoginItem()
+                    }
+                if settings.launchAtLoginNeedsApproval || settings.launchAtLoginError != nil {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(settings.launchAtLoginError ?? "Allow Mac Update Manager in System Settings › General › Login Items & Extensions.")
+                            .font(.caption)
+                            .foregroundStyle(settings.launchAtLoginError == nil ? .orange : .red)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if settings.launchAtLoginNeedsApproval || settings.launchAtLoginErrorIsSettings {
+                            Button("Open Login Items Settings") { SMAppService.openSystemSettingsLoginItems() }
+                                .controlSize(.small)
+                        }
+                    }
                 }
                 Toggle("Show in the menu bar", isOn: $settings.showInMenuBar)
                 Toggle("Hide the Dock icon when the window is closed", isOn: $settings.hideDockIconWhenClosed)

@@ -88,7 +88,7 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
             "It checks every 6 hours (change this in **Settings › General**). macOS may put a check off a little while on battery or when the Mac is busy. When you install or change an app, it's re-checked within seconds.",
             "**Notifications:** one per check, for updates you haven't been told about, with **Update All** and **Show**. Nothing is announced while you're using the app or during quiet hours (**Settings › Notifications**). To silence one app, turn on **Mute notifications** in its settings.",
             "**Automatic updates:** turn on **Install updates automatically** for an app to have background checks install its updates — only those that can finish without you, never installer packages or App Store pages. **Settings › Automatic Updates** lists these apps and can upgrade Homebrew formulae automatically too.",
-            "Turn on **Open at login** in Settings to start in the menu bar without a window. Closing the window keeps Mac Update Manager running there (and hides its Dock icon, if you choose). Use **Quit** in the menu bar menu to stop it.",
+            "Turn on **Open at login** in Settings to start in the menu bar without a window. It only works for the copy in your Applications folder. If macOS refuses (\"Operation not permitted\"), Mac Update Manager is turned off under System Settings › General › Login Items & Extensions: **Open Login Items Settings** takes you there. Closing the window keeps Mac Update Manager running there (and hides its Dock icon, if you choose). Use **Quit** in the menu bar menu to stop it.",
         ]
         case .sources: [
             "Each app is checked against every source that applies:",
